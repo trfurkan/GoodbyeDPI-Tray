@@ -7,14 +7,14 @@ using System.Windows.Forms;
 namespace GoodbyeTray {
  // Shows the license texts the installer puts in the licenses folder: a list on the left, the selected text on the right.
  sealed class LicenseForm : Form {
-  static readonly string[,] Known={
+  static string[,] Known { get { return new string[,]{
    {"LICENSE-goodbyedpi-tray.txt","GoodbyeDPI Tray (Apache 2.0)"},
    {"NOTICE-goodbyedpi-tray.txt",L.T("GoodbyeDPI Tray bildirimi")},
    {"THIRD_PARTY_NOTICES.md",L.T("Üçüncü taraf bildirimleri")},
    {"LICENSE-goodbyedpi.txt","GoodbyeDPI"},
    {"LICENSE-windivert.txt","WinDivert"},
    {"LICENSE-uthash.txt","uthash"},
-   {"LICENSE-getline.txt","getline"}};
+   {"LICENSE-getline.txt","getline"}}; } }
   readonly LicenseList list=new LicenseList();
   readonly NoticeView text=new NoticeView();
   readonly List<string> paths=new List<string>();

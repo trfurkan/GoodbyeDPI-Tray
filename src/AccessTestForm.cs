@@ -15,9 +15,9 @@ namespace GoodbyeTray {
   // Shown instead of the domain where a site needs a softer name (the two adult sites).
   internal static readonly string[] Labels={null,null,null,null,"Torproject.org","Grindr.com","P*rnh*b.com","XV*d*os.com",null,null};
   // A small line under the name of the two adult sites, with a wink: why on earth they are on the list.
-  internal static readonly string[] Notes={null,null,null,null,null,null,L.T("+18 · tamamen \"belgesel\" amaçlı"),L.T("+18 · sadece bilimsel merak"),null,null};
+  internal static string[] Notes { get { return new string[]{null,null,null,null,null,null,L.T("+18 · tamamen \"belgesel\" amaçlı"),L.T("+18 · sadece bilimsel merak"),null,null}; } }
   internal static readonly bool[] Blocked={true,true,true,true,true,true,true,true,false,false};
-  internal static readonly string[] Purposes={L.T("Türkiye'de engelli · DPI/SNI engeli kontrolü"),L.T("Türkiye'de engelli · metin paylaşım servisi"),L.T("Türkiye'de engelli · alan adı tabanlı engel kontrolü"),L.T("Türkiye'de engelli · sohbet servisi, SNI engeli kontrolü"),L.T("Türkiye'de engelli · Tor projesinin sitesi"),L.T("Türkiye'de engelli · tanışma uygulaması"),L.T("Türkiye'de engelli · +18, tamamen \"belgesel\" amaçlı"),L.T("Türkiye'de engelli · +18, sadece bilimsel merak"),L.T("Normal site · CDN hatlarının açık olduğunu doğrular"),L.T("Normal site · internet bağlantısının olduğunu doğrular")};
+  internal static string[] Purposes { get { return new string[]{L.T("Türkiye'de engelli · DPI/SNI engeli kontrolü"),L.T("Türkiye'de engelli · metin paylaşım servisi"),L.T("Türkiye'de engelli · alan adı tabanlı engel kontrolü"),L.T("Türkiye'de engelli · sohbet servisi, SNI engeli kontrolü"),L.T("Türkiye'de engelli · Tor projesinin sitesi"),L.T("Türkiye'de engelli · tanışma uygulaması"),L.T("Türkiye'de engelli · +18, tamamen \"belgesel\" amaçlı"),L.T("Türkiye'de engelli · +18, sadece bilimsel merak"),L.T("Normal site · CDN hatlarının açık olduğunu doğrular"),L.T("Normal site · internet bağlantısının olduğunu doğrular")}; } }
   const int TimeoutMs=8000;
   // csc builds carry no TargetFramework attribute, so the runtime uses legacy defaults where SystemDefault is rejected; pin TLS 1.2 explicitly.
   static AccessProbe() { ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12; ServicePointManager.DnsRefreshTimeout=0; }

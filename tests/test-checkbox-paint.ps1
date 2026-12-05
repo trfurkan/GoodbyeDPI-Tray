@@ -8,9 +8,8 @@ $static=[Reflection.BindingFlags]'Static,NonPublic'; $instance=[Reflection.Bindi
 $box=[Activator]::CreateInstance($t); $box.Size=[Drawing.Size]::new(500,28); $box.Text='Setting'
 $b=[Drawing.Bitmap]::new(500,28); $g=[Drawing.Graphics]::FromImage($b)
 try {
- foreach($theme in @('light','black','ocean','sakura','sunset','android','champagne')) {
-  $p.GetField('Variant',$static).SetValue($null,$theme)
-  $dark=$p.GetMethod('IsDark',$static).Invoke($null,@($theme))
+ foreach($theme in @('light/blue','dark/blue','dark/cyan','dark/rose','dark/orange','dark/green','light/amber','light/cyan','dark/amber')) {
+  $dark=$p.GetMethod('Use',$static).Invoke($null,@($theme))
   $bg=$p.GetMethod('Surface',$static).Invoke($null,@($dark)); $box.BackColor=$bg
   $box.ForeColor=$p.GetMethod('Text',$static).Invoke($null,@($dark))
   foreach($name in @('Accent','Tick','Edge','Muted')) {
@@ -27,5 +26,5 @@ try {
    }
   }}
  }
- 'PASS: 28 checkbox frames repaint stale pixels in seven palettes, checked/unchecked and enabled/disabled.'
+ 'PASS: 36 checkbox frames repaint stale pixels in nine light and dark palettes, checked/unchecked and enabled/disabled.'
 } finally { $g.Dispose(); $b.Dispose(); $box.Dispose() }

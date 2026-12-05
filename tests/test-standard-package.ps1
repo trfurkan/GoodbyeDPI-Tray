@@ -4,7 +4,8 @@ $asm=[Reflection.Assembly]::LoadFile((Join-Path $root 'build/app/GoodbyeDPI.Tray
 $flags=[Reflection.BindingFlags]'NonPublic,Static'
 $program=$asm.GetType('GoodbyeTray.Program')
 foreach($name in @('Args','Names')) {
- if($program.GetField($name,$flags).GetValue($null).Length -ne 7) { throw "Unexpected $name catalog" }
+ $member=$program.GetField($name,$flags); $catalog=if($member){$member.GetValue($null)}else{$program.GetProperty($name,$flags).GetValue($null)}
+ if($catalog.Length -ne 7) { throw "Unexpected $name catalog" }
 }
 $parse=$program.GetMethod('OwnedProfileFromPath',$flags)
 $upgrade=$program.GetMethod('UpgradeProfile',$flags)

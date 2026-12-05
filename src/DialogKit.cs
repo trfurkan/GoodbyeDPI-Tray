@@ -11,8 +11,7 @@ namespace GoodbyeTray {
   internal static bool IsDark(IWin32Window owner) {
    var form=owner as Control;
    if(form!=null && !form.IsDisposed) return form.BackColor.GetBrightness()<0.5f;
-   string theme=AppPalette.SavedTheme(); AppPalette.Variant=AppPalette.VariantOf(theme);
-   return theme=="system"?AppPalette.WindowsDark():AppPalette.IsDark(theme);
+   return AppPalette.Use(AppPalette.SavedTheme());
   }
   // The heading of a secondary window: the same weight and size as the main window's status line, not a poster title.
   internal static Label Title(string text) { return new Label { Text=text,Dock=DockStyle.Fill,Font=Fonts.Get(Fonts.Ui,15,FontStyle.Bold),AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,UseMnemonic=false }; }
