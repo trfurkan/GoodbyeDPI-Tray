@@ -33,8 +33,6 @@ namespace GoodbyeTray {
     for(int i=0;i<Known.GetLength(0);i++) { string path=Path.Combine(folder,Known[i,0]); if(File.Exists(path)) { paths.Add(path); list.Items.Add(Known[i,1]); seen.Add(Known[i,0]); } }
     foreach(string path in Directory.GetFiles(folder)) if(!seen.Contains(Path.GetFileName(path))) { paths.Add(path); list.Items.Add(Path.GetFileNameWithoutExtension(path)); }
    }
-   string zapret=Path.GetFullPath(Path.Combine(folder,"..","zapret2","licenses"));
-   if(Program.ZapretEnabled && Directory.Exists(zapret)) foreach(string path in Directory.GetFiles(zapret)) { paths.Add(path); list.Items.Add("Zapret 2 · "+Path.GetFileNameWithoutExtension(path)); }
    list.SelectedIndexChanged+=delegate { ShowSelected(); };
    if(paths.Count>0) list.SelectedIndex=0;
    else { list.Visible=false; layout.ColumnStyles[0].Width=0; text.Font=Font; text.Text=L.T("Lisans dosyaları bulunamadı.\n\nUygulamayı kurucuyla kurduğunda burada görünür. Lisansları GitHub'daki THIRD_PARTY_NOTICES.md dosyasında da okuyabilirsin."); }

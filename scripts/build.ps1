@@ -1,5 +1,4 @@
-﻿param([switch]$IncludeZapret)
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
 $root = Split-Path $PSScriptRoot -Parent
@@ -12,9 +11,8 @@ $notes = Join-Path $root "docs/RELEASE-v$version.md"
 if (-not (Test-Path -LiteralPath $notes)) { throw "Missing release notes: $notes" }
 $branding += "/resource:$notes,GoodbyeTray.ReleaseNotes"
 $vendorDir = Join-Path $root 'vendor\goodbyedpi'
-$appDir = Join-Path $root $(if($IncludeZapret) { 'build\experimental\app' } else { 'build\app' })
+$appDir = Join-Path $root 'build\app'
 $features = @()
-if($IncludeZapret) { $features += '/define:ENABLE_ZAPRET' }
 New-Item -ItemType Directory -Path $appDir -Force | Out-Null
 $shared = @("$sourceDir\AppInfo.cs", "$sourceDir\WindowsIntegration.cs", "$sourceDir\AppCommands.cs", "$sourceDir\EngineService.cs", "$sourceDir\EngineConsoleForm.cs", "$sourceDir\AccessTestForm.cs", "$sourceDir\UpdateCheck.cs", "$sourceDir\LicenseForm.cs", "$sourceDir\Lang.cs", "$sourceDir\LangTable.cs", "$sourceDir\LangTr.cs", "$sourceDir\ProfileSearch.cs", "$sourceDir\ConnectionTools.cs", "$sourceDir\ProfileSearchForm.cs", "$sourceDir\ReleaseNotesForm.cs", "$sourceDir\UpdateDownloadForm.cs", "$sourceDir\Toast.cs", "$sourceDir\Motion.cs","$sourceDir\ReportForm.cs", "$sourceDir\SiteListForm.cs", "$sourceDir\AccessPanel.cs", "$sourceDir\UpdateSignature.cs", "$sourceDir\DialogKit.cs", "$sourceDir\OtherTools.cs")
 $wpf = Join-Path (Split-Path $compiler -Parent) 'WPF'
@@ -28,7 +26,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Derleme başarısız.' }
 Copy-Item -LiteralPath (Join-Path $sourceDir 'App.config') -Destination ($output + '.config') -Force
 Write-Output "Derlendi: $output"
 $root = Split-Path $PSScriptRoot -Parent
-$dist = Join-Path $root $(if($IncludeZapret) { 'dist\experimental' } else { 'dist' })
+$dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 $setup = Join-Path $dist 'GoodbyeDPI-Installer.exe'
 $resources = @("/resource:$output,payload/GoodbyeDPI.Tray.exe", "/resource:$output.config,payload/GoodbyeDPI.Tray.exe.config")
@@ -39,13 +37,6 @@ foreach ($folder in @('x86','x86_64','licenses')) {
  foreach ($file in Get-ChildItem -LiteralPath (Join-Path $vendorDir $folder) -File) {
   $resources += '/resource:{0},payload/{1}/{2}' -f $file.FullName,$folder,$file.Name
  }
-}
-if($IncludeZapret) {
-$zapretDir = Join-Path $root 'vendor\zapret2'
-foreach ($file in Get-ChildItem -LiteralPath $zapretDir -File -Recurse) {
- $relative = $file.FullName.Substring($zapretDir.Length + 1).Replace('\','/')
- $resources += '/resource:{0},payload/zapret2/{1}' -f $file.FullName,$relative
-}
 }
 & $compiler /nologo /target:winexe /platform:anycpu /optimize+ @branding @references @features /main:GoodbyeTray.Setup "/out:$setup" "/win32manifest:$sourceDir\app.manifest" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.ServiceProcess.dll @resources "$sourceDir\Program.cs" "$sourceDir\MainForm.cs" "$sourceDir\Setup.cs" @shared
 if ($LASTEXITCODE -ne 0) { throw 'Kurulum paketi derlenemedi.' }

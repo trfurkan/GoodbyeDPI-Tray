@@ -275,10 +275,9 @@ namespace GoodbyeTray {
   readonly HintLabel detail=new HintLabel(), notice=new HintLabel();
   readonly HintLabel hint=new HintLabel(), dnsHelp=new HintLabel();
   readonly ProfilePicker profiles=new ProfilePicker();
-  readonly ProfilePicker motors=new ProfilePicker();
   // The picker lists a motor's profiles in display order, so its position maps to an id through MotorProfiles.
-  int SelectedProfile { get { return profiles.SelectedIndex<0?-1:Program.MotorProfiles(motors.SelectedIndex==1?Program.ZapretStart:0)[profiles.SelectedIndex]; } }
-  void SelectProfile(int id) { motors.SelectedIndex=id>=Program.ZapretStart?1:0; profiles.SelectedIndex=Array.IndexOf(Program.MotorProfiles(id),id); }
+  int SelectedProfile { get { return profiles.SelectedIndex<0?-1:Program.MotorProfiles(0)[profiles.SelectedIndex]; } }
+  void SelectProfile(int id) { profiles.SelectedIndex=Array.IndexOf(Program.MotorProfiles(id),id); }
   readonly CheckBox startup=new ThemeCheckBox(), engineStartup=new ThemeCheckBox(), quicBlock=new ThemeCheckBox(), sitesOnly=new ThemeCheckBox();
   readonly ProfilePicker dnsServer=new ProfilePicker();
 
@@ -436,9 +435,9 @@ namespace GoodbyeTray {
    FitPill(languageButton); header.Controls.Add(themeButton); header.Controls.Add(languageButton);
    // Status card: the live shield mark and the state on the left, a line with the active profile and DNS under it,
    // and on the right the break menu and the main button.
-   var hero=heroCard; hero.Dock=DockStyle.Fill; hero.Margin=new Padding(0,0,0,12); hero.Padding=new Padding(22,16,22,14); layout.Controls.Add(hero,0,1);
+   var hero=heroCard; hero.Dock=DockStyle.Fill; hero.Margin=new Padding(0,0,0,12); hero.Padding=new Padding(22,12,22,10); layout.Controls.Add(hero,0,1);
    var heroLayout=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,BackColor=Color.Transparent };
-   heroRows=heroLayout; heroLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); heroLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,330)); heroLayout.RowStyles.Add(new RowStyle(SizeType.Absolute,62)); heroLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100)); hero.Controls.Add(heroLayout);
+   heroRows=heroLayout; heroLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); heroLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,330)); heroLayout.RowStyles.Add(new RowStyle(SizeType.Absolute,56)); heroLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100)); hero.Controls.Add(heroLayout);
    status.Dock=DockStyle.Fill; status.Font=new Font(Font.FontFamily,15.5f,FontStyle.Bold); status.MarkScale=1.3f; status.TextAlign=ContentAlignment.MiddleLeft; status.Margin=Padding.Empty; heroLayout.Controls.Add(status,0,0);
    detail.Dock=DockStyle.Fill; detail.Tag="muted"; detail.AutoEllipsis=true; detail.Font=new Font(Fonts.Ui,9.5f); detail.Margin=new Padding(70,0,0,0); heroLayout.Controls.Add(detail,0,1);
    var actions=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty,Padding=new Padding(0,4,0,0),BackColor=Color.Transparent };
@@ -536,10 +535,22 @@ namespace GoodbyeTray {
    string tip=accessExpanded?accessFull==null?"":accessFull.SummaryTip:quickTip;
    accessSummary.Text=String.IsNullOrEmpty(text)?L.T("Sitelerin bu profille açılıp açılmadığını dene."):text;
    tips.SetToolTip(accessSummary,String.IsNullOrEmpty(tip)?text:tip);
+   // After a failed quick test the line offers the profile finder: accent color, a dot, and a click opens it.
+   bool offer=suggestFinder && !accessExpanded;
+   accessSummary.AccentColor=AppPalette.Accent; accessSummary.Accent=offer; accessSummary.Cursor=offer?Cursors.Hand:Cursors.Default;
+  }
+  // Set when the quick test ran with GoodbyeDPI on and the internet up, yet a site did not open.
+  bool suggestFinder;
+  // The window shows with GoodbyeDPI already running (e.g. it started with Windows): one quick test runs by itself,
+  // so the chips say whether the sites open instead of sitting empty. Once per window; only while it is on screen.
+  bool openCheckDone;
+  void CheckAccessOnOpen() {
+   if(openCheckDone || commands==null || !Visible || WindowState==FormWindowState.Minimized || !running || busy || transition || accessTested || accessTesting) return;
+   openCheckDone=true; RecheckAccessSoon();
   }
   void InvalidateAccessResults() {
    // "Settings changed" only means something after a test ran; before that the summary keeps its question.
-   accessGeneration++; quickSummary=accessTested?L.T("Hızlı test")+" · "+L.T("Ayarlar değişti; yeniden test et."):""; quickTip="";
+   accessGeneration++; suggestFinder=false; quickSummary=accessTested?L.T("Ayarlar değişti; yeniden test et."):""; quickTip="";
    foreach(var chip in accessChips) if(chip!=null) { chip.State=AccessChip.Phase.Idle; tips.SetToolTip(chip,L.T("Yeniden test gerekli")); }
    if(accessFull!=null) accessFull.InvalidateResults();
    ShowAccessSummary();
@@ -561,9 +572,10 @@ namespace GoodbyeTray {
    var chips=new FlowLayoutPanel { AutoSize=true,WrapContents=false,Anchor=AnchorStyles.Left,Margin=Padding.Empty,BackColor=Color.Transparent };
    for(int i=0;i<QuickSites.Length;i++) { accessChips[i]=new AccessChip(QuickSites[i],QuickColors[i]) { Font=new Font(Fonts.Ui,9.5f) }; accessChips[i].Size=accessChips[i].GetPreferredSize(Size.Empty); accessChips[i].Margin=new Padding(0,0,6,0); accessChips[i].Cursor=Cursors.Hand; accessChips[i].Click+=delegate { RunAccessCheck(); }; tips.SetToolTip(accessChips[i],L.T("Henüz denenmedi")); chips.Controls.Add(accessChips[i]); }
    content.Controls.Add(chips,1,0); accessChipRow=chips;
-   accessSummary.AutoSize=false; accessSummary.AutoEllipsis=true; accessSummary.Anchor=AnchorStyles.Left|AnchorStyles.Right; accessSummary.Height=22; accessSummary.TextAlign=ContentAlignment.MiddleLeft; accessSummary.Tag="muted"; accessSummary.Font=new Font(Fonts.Ui,9.5f); accessSummary.Margin=new Padding(8,0,8,0); accessSummary.Text=L.T("Sitelerin bu profille açılıp açılmadığını dene."); content.Controls.Add(accessSummary,2,0);
+   accessSummary.AutoSize=false; accessSummary.AutoEllipsis=true; accessSummary.Anchor=AnchorStyles.Left|AnchorStyles.Right; accessSummary.Height=40; accessSummary.Wrap=true; accessSummary.TextAlign=ContentAlignment.MiddleLeft; accessSummary.Tag="muted"; accessSummary.Font=new Font(Fonts.Ui,9.5f); accessSummary.Margin=new Padding(8,0,8,0); accessSummary.Text=L.T("Sitelerin bu profille açılıp açılmadığını dene."); content.Controls.Add(accessSummary,2,0);
+   accessSummary.Click+=delegate { if(suggestFinder && !accessExpanded && findProfile.Enabled) FindProfile(); };
    var buttons=new FlowLayoutPanel { AutoSize=true,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Anchor=AnchorStyles.Right,Margin=Padding.Empty,BackColor=Color.Transparent };
-   accessRun.Glyph="list"; accessRun.Text=L.T("Ayrıntılı test"); accessRun.Size=new Size(140,40); accessRun.Corner=10; accessRun.Margin=Padding.Empty; accessRun.Click+=delegate { ToggleAccess(); }; tips.SetToolTip(accessRun,AccessProbe.Domains.Length+L.T(" site, tek tek sonuç ve süre")); buttons.Controls.Add(accessRun);
+   accessRun.Glyph="list"; accessRun.Text=L.T("Detaylı test"); accessRun.Size=new Size(140,40); accessRun.Corner=10; accessRun.Margin=Padding.Empty; accessRun.Click+=delegate { ToggleAccess(); }; tips.SetToolTip(accessRun,AccessProbe.Domains.Length+L.T(" site, tek tek sonuç ve süre")); buttons.Controls.Add(accessRun);
    // A small refresh button runs the quick check of the three sites again; it spins while the check runs.
    quickRun.Glyph="restart"; quickRun.IconOnly=true; quickRun.Text=L.T("Test et"); quickRun.AccessibleName=quickRun.Text; quickRun.Size=new Size(40,40); quickRun.Circle=true; quickRun.Margin=new Padding(0,0,6,0); quickRun.Click+=delegate { RunAccessCheck(); }; tips.SetToolTip(quickRun,L.T("Test et")); buttons.Controls.Add(quickRun);
    content.Controls.Add(buttons,3,0);
@@ -631,7 +643,7 @@ namespace GoodbyeTray {
    if(accessTesting || IsDisposed || busy || transition) return;
    CheckAccessContext(); var context=CaptureAccessContext(); int revision=accessGeneration;
    // The button stays in full color while it spins (a second click is ignored above); a grey disabled button read as broken.
-   accessTesting=true; quickRun.Spinning=true; bool completed=false; quickSummary=L.T("Hızlı test")+" · "+L.T("Siteler deneniyor…"); quickTip=""; ShowAccessSummary();
+   accessTesting=true; quickRun.Spinning=true; bool completed=false; suggestFinder=false; quickSummary=L.T("Siteler deneniyor…"); quickTip=""; ShowAccessSummary();
    foreach(var chip in accessChips) { chip.State=AccessChip.Phase.Testing; tips.SetToolTip(chip,L.T("Test ediliyor…")); }
    int reached=0;
    try {
@@ -654,9 +666,12 @@ namespace GoodbyeTray {
     bool online=(await control).Reached; if(IsDisposed) return;
     CheckAccessContext(); if(revision!=accessGeneration) return;
     string time=DateTime.Now.ToString("HH:mm"), advice=!online && reached==0?L.T(" İnternet bağlantını kontrol et."):!running?L.T(" GoodbyeDPI kapalıyken denendi."):"";
-    quickSummary=L.T("Hızlı test")+" · "+reached+"/"+QuickSites.Length+" "+L.T("açıldı")+" · "+time+(advice.Length>0?" · "+L.T("ayrıntı için üzerine gel"):"");
-    quickTip=L.T("Hızlı test")+" · "+time+" · "+reached+"/"+QuickSites.Length+L.T(" site açıldı.")+advice+"\n"+context.Caption; accessTested=true; ShowAccessSummary(); completed=true;
-   } catch(Exception ex) { AppInfo.Log("Hızlı erişim testi: "+ex); if(revision==accessGeneration) { quickSummary=L.T("Hızlı test")+" · "+L.T("Test tamamlanamadı."); ShowAccessSummary(); foreach(var chip in accessChips) if(chip.State==AccessChip.Phase.Testing) chip.State=AccessChip.Phase.Idle; } }
+    // A site failed while GoodbyeDPI runs and the internet works: another profile may open it, so the line offers the finder.
+    suggestFinder=running && online && reached<QuickSites.Length;
+    // The line beside the chips is short: no "Quick test" prefix, and with the offer no time either (both stay in the tooltip).
+    quickSummary=suggestFinder?reached+"/"+QuickSites.Length+" "+L.T("açıldı")+" · "+L.T("Profil bul")+" ›":reached+"/"+QuickSites.Length+" "+L.T("açıldı")+" · "+time+(advice.Length>0?" · "+L.T("ayrıntı için üzerine gel"):"");
+    quickTip=L.T("Hızlı test")+" · "+time+" · "+reached+"/"+QuickSites.Length+L.T(" site açıldı.")+advice+(suggestFinder?"\n"+L.T("Tıkla: profiller senin hattında sırayla denenir."):"")+"\n"+context.Caption; accessTested=true; ShowAccessSummary(); completed=true;
+   } catch(Exception ex) { AppInfo.Log("Hızlı erişim testi: "+ex); if(revision==accessGeneration) { quickSummary=L.T("Test tamamlanamadı."); ShowAccessSummary(); foreach(var chip in accessChips) if(chip.State==AccessChip.Phase.Testing) chip.State=AccessChip.Phase.Idle; } }
    finally { accessTesting=false; if(!IsDisposed) { quickRun.Spinning=false; if(completed) quickRun.Flash(); } }
   }
   // After a change that restarts the engine, check again once it had a moment to come up.
@@ -683,16 +698,14 @@ namespace GoodbyeTray {
    caption.Controls.Add(ChoiceTitle(null,L.T("Profil")),0,0);
    findLink.Text=L.T("Uygun profil bul"); findLink.AutoSize=true; findLink.Anchor=AnchorStyles.Right; findLink.Margin=new Padding(0,5,0,0); findLink.LinkBehavior=LinkBehavior.HoverUnderline; findLink.LinkClicked+=delegate { if(findProfile.Enabled) FindProfile(); }; tips.SetToolTip(findLink,L.T("Profilleri senin hattında sırayla dener."));
    caption.Controls.Add(findLink,1,0); left.Controls.Add(caption,0,0);
-   var selection=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty };
-   selection.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,Program.ZapretEnabled?130:0)); selection.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-   motors.Dock=DockStyle.Top; motors.AccessibleName=L.T("DPI motoru"); motors.Visible=Program.ZapretEnabled; motors.Items.AddRange(Program.ZapretEnabled?new[]{"GoodbyeDPI","Zapret 2"}:new[]{"GoodbyeDPI"});
-   motors.SelectedIndexChanged+=delegate { profiles.SelectedIndex=-1; profiles.Items.Clear(); foreach(int id in Program.MotorProfiles(motors.SelectedIndex==1?Program.ZapretStart:0)) profiles.Items.Add(Program.Names[id].Replace("Zapret 2 · ","")); profiles.SelectedIndex=0; UpdateSelection(); };
-   selection.Controls.Add(motors,0,0); motors.SelectedIndex=0;
-   profiles.Dock=DockStyle.Top; profiles.Height=40; motors.Height=40; profiles.Corner=10; motors.Corner=10;
-   profiles.Describe=delegate(int position) { var ids=Program.MotorProfiles(motors.SelectedIndex==1?Program.ZapretStart:0); return position>=0 && position<ids.Length?Program.Describe(ids[position]):null; };
-   profiles.SelectedIndexChanged+=delegate { UpdateSelection(); }; selection.Controls.Add(profiles,1,0);
-   // A profile picked from the menu is applied at once, like the DNS server; picking an engine applies its first profile.
-   profiles.Picked+=delegate { ApplyPicked(); }; motors.Picked+=delegate { ApplyPicked(); };
+   var selection=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=1,RowCount=1,Margin=Padding.Empty };
+   selection.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+   foreach(int id in Program.MotorProfiles(0)) profiles.Items.Add(Program.Names[id]);
+   profiles.Dock=DockStyle.Top; profiles.Height=40; profiles.Corner=10;
+   profiles.Describe=delegate(int position) { var ids=Program.MotorProfiles(0); return position>=0 && position<ids.Length?Program.Describe(ids[position]):null; };
+   profiles.SelectedIndexChanged+=delegate { UpdateSelection(); }; selection.Controls.Add(profiles,0,0); profiles.SelectedIndex=0;
+   // A profile picked from the menu is applied at once, like the DNS server.
+   profiles.Picked+=delegate { ApplyPicked(); };
    // The last entry of the profile menu lets the app find a profile that works on this line.
    findProfile.Text=L.T("Uygun profil bul"); findProfile.Click+=delegate { FindProfile(); };
    profiles.ExtraText=findProfile.Text; profiles.ExtraHint=L.T("Profilleri senin hattında sırayla dener."); profiles.ExtraEnabled=delegate { return findProfile.Enabled; }; profiles.Extra=delegate { if(findProfile.Enabled) FindProfile(); }; left.Controls.Add(selection,0,1);
@@ -861,10 +874,19 @@ namespace GoodbyeTray {
    try {
     if(hidden) { if(WindowState==FormWindowState.Minimized) WindowState=FormWindowState.Normal; if(!ShowInTaskbar) ShowInTaskbar=true; Cloak(true); }
     Show(); if(!ShowInTaskbar) ShowInTaskbar=true; WindowState=FormWindowState.Normal;
+    BringOnScreen();
     // Coming back from the tray, the drawn window eases in rather than popping up.
     if(hidden) { if(Motion.Enabled) Opacity=0.01; PaintNow(); Cloak(false); Motion.Fade(this); }
    } finally { revealing=false; }
    Activate();
+  }
+  // A window that was never shown normally (started minimized with --tray) keeps Windows' parking spot for minimized
+  // windows (-32000,-32000) and the minimum size after it is restored, so it opened off every screen. Such a window
+  // gets its opening size back and is centered on the primary screen; one the user placed on a screen stays put.
+  void BringOnScreen() {
+   foreach(var screen in Screen.AllScreens) if(screen.WorkingArea.IntersectsWith(Bounds)) return;
+   SetOpeningSize(); var area=Screen.PrimaryScreen.WorkingArea;
+   Location=new Point(area.X+Math.Max(0,(area.Width-Width)/2),area.Y+Math.Max(0,(area.Height-Height)/2));
   }
   internal void DispatchCommand(string command) {
    if(command=="show") Reveal();
@@ -888,8 +910,6 @@ namespace GoodbyeTray {
    toggle.Enabled=available && !busy && !transition;
    restart.Enabled=available && running && !busy && !transition;
    profiles.Enabled=available && !busy && !transition;
-   motors.Enabled=profiles.Enabled;
-   if(available && profile>=Program.ZapretStart) status.Text=status.Text.Replace("GoodbyeDPI","Zapret 2");
    status.State=!available?StatusLabel.Mark.Stopped:busy || transition?StatusLabel.Mark.Busy:running?StatusLabel.Mark.Running:paused?StatusLabel.Mark.Paused:StatusLabel.Mark.Stopped;
    toggle.Busy=busy || transition;
    findProfile.Enabled=available && !busy && !transition && !paused; findLink.Enabled=findProfile.Enabled;
@@ -932,9 +952,7 @@ namespace GoodbyeTray {
   }
   static string ProfileHint(int profile) {
    if(profile<0) return "";
-   if(profile==10) return L.T("Superonline için TLS alternatifi; DNS ayarlarını değiştirmez.");
-   if(profile==11) return L.T("QUIC başlangıcını engeller; destekleyen uygulamalar TCP'ye döner. DNS değişmez.");
-   if(profile>=Program.ZapretStart) return "";
+   if(profile>=Program.ProfileCount) return "";
    // What the profile's name means; what it does is in the menu's hover text.
    return profile==0?L.T("Latince \"kale\" demek."):profile==1 || profile==3?L.T("Yunan mitolojisinde gece tanrıçası."):profile==2 || profile==4?L.T("Japon efsanelerindeki dokuz kuyruklu tilki."):L.T("Japon mitolojisinde gök gürültüsü tanrısı.");
   }
@@ -1052,7 +1070,7 @@ namespace GoodbyeTray {
   int S(int pixels) { return (int)Math.Round(pixels*ui); }
   internal void ApplyScale(float factor) { if(factor<=0 || Math.Abs(factor-ui)<0.01f) return; float step=factor/ui; ui=factor; Scale(new SizeF(step,step)); }
   // The console and report buttons are 46 px; the rest of their row is the gap before the footer.
-  const int ActionRowHeight=52, SettingsHeight=248, ChoicesHeight=168, FooterHeight=34, HeroHeight=132;
+  const int ActionRowHeight=52, SettingsHeight=248, ChoicesHeight=168, FooterHeight=34, HeroHeight=116;
   // The height the full layout needs, title bar included: the window opens at this size when the screen allows.
   // The footer counts at its fixed height: its current height follows the space left, so it cannot size the window.
   int NaturalHeight() { return titleBar.Height+dashboard.Padding.Vertical+S(FooterHeight+HeroHeight+ChoicesHeight+SettingsHeight+72+ActionRowHeight); }
@@ -1124,6 +1142,7 @@ namespace GoodbyeTray {
      if(changed || String.IsNullOrEmpty(status.Text) || snapshot.Item4==ServiceControllerStatus.Running) SetServiceState(snapshot.Item3,snapshot.Item4);
      if(snapshot.Item5) detail.Text=L.T("Farklı bir GoodbyeDPI kurulumu bulundu.");
     } finally { refreshing=false; }
+    CheckAccessOnOpen();
    } catch(Exception ex) { if(!IsDisposed && !Disposing && !busy) { SetServiceState(-1,ServiceControllerStatus.Stopped); status.Text=L.T("Durum okunamadı"); detail.Text=ex.Message; } }
    finally { stateReadPending=false; }
   }  void RefreshState() {

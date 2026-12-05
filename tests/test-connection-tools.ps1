@@ -18,11 +18,11 @@ using System.ComponentModel;
 using System.Collections.Generic;
 namespace GoodbyeTray {
  static class Program {
-  internal static string[] Args={"a","b","c","d","e","f","g","z1","z2","z3"};
+  internal static string[] Args={"a","b","c","d","e","f","g"};
   internal static string ServiceName="TestOnly",Engine="fake";
-  internal const int ZapretStart=7;
-  internal static string EngineFor(int p) { return p>=7?"zapret":"fake"; }
-  internal static string MotorName(int p) { return p>=7?"Zapret 2":"GoodbyeDPI"; }
+  internal const int ProfileCount=7;
+  internal static string EngineFor(int p) { return "fake"; }
+  internal static string MotorName(int p) { return "GoodbyeDPI"; }
   internal static void ValidateEngine(int p) {}
   internal static void CheckOtherEngines() {}
   internal static string InstallDir=AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
@@ -42,7 +42,7 @@ namespace GoodbyeTray {
  }
  static class SiteList {
   internal static bool Wanted;
-  internal static bool Uses(int p) { return p<Program.ZapretStart; }
+  internal static bool Uses(int p) { return p<Program.ProfileCount; }
   internal static string EngineArgs(int p,string args) { return args+(Wanted && Uses(p)?"#sites":""); }
   internal const int MaxCustom=50; internal static string[] Custom=new string[0]; internal static string[] All { get { return Custom; } }
   internal static string Normalize(string s) { return s; } internal static void Add(string s) {} internal static void Remove(string s) {}
@@ -121,21 +121,21 @@ namespace GoodbyeTray {
    catch(AggregateException ex) { recovery=ex; }
    Check(recovery!=null && recovery.InnerExceptions.Count==2 && recovery.InnerExceptions[0].Message=="original probe failure" && restoredPower,"preserve original failure and attempt power restoration");
    var visited=new List<int>();
-   result=ProfileSearch.Run(10,2,true,p=>selected=p,on=>running=on,()=>{visited.Add(selected);return selected==8?3:1;},(n,p)=>{},CancellationToken.None,null,new[]{7,8,9});
-   Check(visited.Count==3 && visited[0]==7 && visited[2]==9 && result.Profile==8 && selected==2 && running,"selected engine only, restore original engine");
+   result=ProfileSearch.Run(7,2,true,p=>selected=p,on=>running=on,()=>{visited.Add(selected);return selected==5?3:1;},(n,p)=>{},CancellationToken.None,null,new[]{4,5,6});
+   Check(visited.Count==3 && visited[0]==4 && visited[2]==6 && result.Profile==5 && selected==2 && running,"given candidates only, restore original profile");
    var type=typeof(EngineService); var flags=BindingFlags.Instance|BindingFlags.NonPublic;
    using(var engine=new EngineService(0)) {
     Action<string,object[]> call=(name,args)=>type.GetMethod(name,flags).Invoke(engine,args);
     // Avoid SCM and start the fake engine directly.
     call("StartEngine",null);
-    call("OnCustomCommand",new object[]{135});
-    Check(Program.Selected==7 && NativeConsoleSession.LastEngine=="zapret","switch from GoodbyeDPI to Zapret");
-    NativeConsoleSession.FailArgument="z2";
-    call("OnCustomCommand",new object[]{136});
-    Check(Program.Selected==7 && (int)type.GetField("profile",flags).GetValue(engine)==7 && EngineConsole.Error!=null && EngineConsole.Last.StartsWith("running|"),"failed switch restores previous running engine");
+    call("OnCustomCommand",new object[]{133});
+    Check(Program.Selected==5 && NativeConsoleSession.LastArgs=="f","switch to another profile");
+    NativeConsoleSession.FailArgument="g";
+    call("OnCustomCommand",new object[]{134});
+    Check(Program.Selected==5 && (int)type.GetField("profile",flags).GetValue(engine)==5 && EngineConsole.Error!=null && EngineConsole.Last.StartsWith("running|"),"failed switch restores previous running profile");
     NativeConsoleSession.FailArgument=null;
     call("OnCustomCommand",new object[]{128});
-    Check(Program.Selected==0 && NativeConsoleSession.LastEngine=="fake","switch back to GoodbyeDPI");
+    Check(Program.Selected==0 && NativeConsoleSession.LastArgs.StartsWith("a"),"switch back to the first profile");
     int before=NativeConsoleSession.Starts;
     call("OnCustomCommand",new object[]{171});
     Check(DnsChoice.Selected==1 && NativeConsoleSession.Starts==before+1 && NativeConsoleSession.LastArgs=="a#dns1" && EngineConsole.Last.StartsWith("running|"),"DNS change restarts a DNS profile with the new server");

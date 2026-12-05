@@ -55,7 +55,7 @@ namespace GoodbyeTray {
     if(EngineConsole.PauseUntil()!=null) return "molada";
     using(var service=new ServiceController(Program.ServiceName)) return service.Status==ServiceControllerStatus.Running?"çalışıyor":service.Status==ServiceControllerStatus.Stopped?"durduruldu":service.Status.ToString();
    });
-   text.AppendLine("- Sürüm: "+AppInfo.Version+(Program.ZapretEnabled?" (Zapret dahil)":""));
+   text.AppendLine("- Sürüm: "+AppInfo.Version);
    text.AppendLine("- Windows: "+Environment.OSVersion.Version+(Environment.Is64BitOperatingSystem?" (64 bit)":" (32 bit)"));
    text.AppendLine("- Dil: "+L.Current);
    text.AppendLine("- Profil: "+(profile>=0?Program.Names[profile]:"yok"));

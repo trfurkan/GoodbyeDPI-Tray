@@ -85,7 +85,7 @@ foreach ($file in $files) {
  try {
   $sha = [Security.Cryptography.SHA256]::Create()
   try { $actual = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') } finally { $sha.Dispose() }
-  $source = if ($file.StartsWith('GoodbyeDPI.Tray.exe')) { Join-Path (Join-Path $root 'build\app') $file } elseif ($file.StartsWith('zapret2/')) { Join-Path (Join-Path $root 'vendor') $file } else { Join-Path $vendorDir $file }
+  $source = if ($file.StartsWith('GoodbyeDPI.Tray.exe')) { Join-Path (Join-Path $root 'build\app') $file } else { Join-Path $vendorDir $file }
   $rootNotices=@{'licenses/LICENSE-goodbyedpi-tray.txt'='LICENSE';'licenses/NOTICE-goodbyedpi-tray.txt'='NOTICE';'licenses/THIRD_PARTY_NOTICES.md'='THIRD_PARTY_NOTICES.md'}
   if($rootNotices.ContainsKey($file)){$source=Join-Path $root $rootNotices[$file]}
   if ($actual -ne (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash) { throw "Paket dosyası değişmiş: $file" }
