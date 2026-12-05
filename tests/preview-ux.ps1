@@ -30,7 +30,7 @@ foreach ($dark in @($false,$true)) {
   for ($cycle=0; $cycle -lt 5; $cycle++) {
    $themeButton.PerformClick()
    [Windows.Forms.Application]::DoEvents()
-   if (-not $themeMenu.Visible -or $themeMenu.Items.Count -ne 9) { throw 'Tema menüsü açılmadı.' }
+   if (-not $themeMenu.Visible -or $themeMenu.Items.Count -ne 1) { throw 'Tema seçici açılmadı.' }
    if($cycle -eq 0) {
     $menuBitmap=[Drawing.Bitmap]::new($themeMenu.Width,$themeMenu.Height)
     try { $themeMenu.DrawToBitmap($menuBitmap,[Drawing.Rectangle]::new(0,0,$themeMenu.Width,$themeMenu.Height)); $menuBitmap.Save((Join-Path $previewDir "theme-menu-$mode.png")) } finally { $menuBitmap.Dispose() }

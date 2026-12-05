@@ -138,7 +138,6 @@ namespace GoodbyeTray {
    {"Bitir","Bitir"},
    {"Yeniden dene","Tekrar dene"},
    // Guidance across settings, diagnostics, installation and recovery.
-   {"Temayı (Karanlık/Aydınlık) sistem tercihlerine göre otomatik ayarlar.","Windows hangi temayı kullanıyorsa uygulama da ona uyar."},
    {"GoodbyeDPI motorunun gerçek konsol çıktısı","GoodbyeDPI motorunun canlı konsol çıktısı"},
    {"Konsol kaydı çok büyük.","Konsol kaydı burada gösterilemeyecek kadar büyük."},
    {"Dosya okunamadı: ","Dosyayı okuyamadık: "},

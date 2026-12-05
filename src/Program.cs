@@ -107,7 +107,8 @@ namespace GoodbyeTray {
   // Ids 7..11 belonged to the experimental Zapret engine, which never shipped in a release. A service still set to one
   // stays ours and moves to profile 0 on update (UpgradeProfile).
   const int KnownIds=12;
-  internal static readonly string[] Names = {L.T("Arx · önerilen"), L.T("Nyx · DNS'siz"), L.T("Kitsune · DNS'siz"), L.T("Nyx · DNS ile"), L.T("Kitsune · DNS ile"), L.T("Raijin · DNS ile"), L.T("Raijin · DNS'siz")};
+  // Built on each read so a language change in place shows the names in the new language.
+  internal static string[] Names { get { return new string[]{L.T("Arx · önerilen"), L.T("Nyx · DNS'siz"), L.T("Kitsune · DNS'siz"), L.T("Nyx · DNS ile"), L.T("Kitsune · DNS ile"), L.T("Raijin · DNS ile"), L.T("Raijin · DNS'siz")}; } }
   internal static readonly string[] Args = {"-5 --set-ttl 5" + Dns, "--set-ttl 3", "-5", "--set-ttl 3" + Dns, "-5" + Dns, "-9" + Dns, "-9"};
   internal static int UpgradeProfile(int profile) { return profile>=0 && profile<Args.Length?profile:0; }
   internal static string MotorName(int profile) { return "GoodbyeDPI"; }
@@ -242,12 +243,14 @@ namespace GoodbyeTray {
    else if(action=="remove") { Stop(); Sc("delete GoodbyeDPI"); }
    else throw new ArgumentException(L.T("Bilinmeyen işlem."));
   }
+  // The running main window; a language change replaces it with one built in the new language.
+  internal static ApplicationContext Ui;
   [STAThread] static int Main(string[] args) {
    if(args.Length==2 && args[0]=="--engine-service") { int profile; if(!Int32.TryParse(args[1],out profile) || profile<0 || profile>=Args.Length) return 1; ServiceBase.Run(new EngineService(profile)); return 0; }
    // The app uninstalls itself, so no installer copy has to stay in the install folder.
    if(args.Length>=1 && (args[0]=="--uninstall" || args[0]=="--remove-elevated")) return Setup.Main(args);
    Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-   // After a language change the old window starts this copy and quits; wait for it so the single-instance lock is free.
+   // Older copies changed the language by starting a new copy and quitting; wait for it so the single-instance lock is free.
    if(args.Length==2 && args[0]=="--relaunch") {
     int pid; if(Int32.TryParse(args[1],out pid)) try { using(var previous=Process.GetProcessById(pid)) previous.WaitForExit(10000); } catch(ArgumentException) { }
     args=new string[0];
@@ -264,7 +267,10 @@ namespace GoodbyeTray {
      if(!created) { if(Array.IndexOf(args,"--tray")<0 && !AppCommands.Send(command)) { try { using(var signal=EventWaitHandle.OpenExisting(MainForm.RevealEvent)) signal.Set(); } catch(WaitHandleCannotBeOpenedException) { AppMessage.Show(L.T("Uygulama açılıyor, saatin yanındaki simgeden ulaşabilirsin."),"GoodbyeDPI"); } } return 0; }
      if(command=="exit") return 0;
      System.Threading.Tasks.Task.Run(delegate { UpdateDownload.CleanOld(); });
-     using(var form=new MainForm(true)) { if(Array.IndexOf(args,"--tray")>=0) { form.WindowState=FormWindowState.Minimized; form.ShowInTaskbar=false; form.BeginStartupNotification(); } else form.Shown+=delegate { form.DispatchCommand(command); }; form.Shown+=delegate { form.BeginInvoke(new Action(form.ShowStartupReleaseNotes)); }; Application.Run(form); }
+     // The main window runs in a context so a language change can put a newly built window in its place.
+     var form=new MainForm(true); if(Array.IndexOf(args,"--tray")>=0) { form.WindowState=FormWindowState.Minimized; form.ShowInTaskbar=false; form.BeginStartupNotification(); } else form.Shown+=delegate { form.DispatchCommand(command); }; form.Shown+=delegate { form.BeginInvoke(new Action(form.ShowStartupReleaseNotes)); };
+     Ui=new ApplicationContext(form);
+     try { Application.Run(Ui); } finally { if(Ui.MainForm!=null) Ui.MainForm.Dispose(); Ui=null; }
     }
     return 0;
    } catch(Exception ex) { AppInfo.Log(ex.ToString()); if(Array.IndexOf(args,"--quiet")<0) AppMessage.Show(ex.Message,"GoodbyeDPI Tray",MessageBoxButtons.OK,MessageBoxIcon.Error); return 1; }

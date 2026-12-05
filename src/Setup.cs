@@ -416,8 +416,8 @@ namespace GoodbyeTray {
   public SetupForm(bool remove) {
    bool wasInstalled=File.Exists(Path.Combine(Program.InstallDir,"GoodbyeDPI.Tray.exe"));
    // A first install follows Windows; an update or a removal keeps the theme the user already has.
-   string theme=AppPalette.StoredTheme() ?? (wasInstalled || remove?"black":"system");
-   bool dark=theme=="system"?AppPalette.WindowsDark():AppPalette.IsDark(theme); AppPalette.Variant=AppPalette.VariantOf(theme);
+   string theme=AppPalette.StoredTheme() ?? (wasInstalled || remove?"dark/blue":"system/blue");
+   bool dark=AppPalette.Use(theme);
    bool contrast=SystemInformation.HighContrast;
    Color background=contrast?SystemColors.Window:AppPalette.Background(dark), surface=contrast?SystemColors.Window:AppPalette.Surface(dark), text=contrast?SystemColors.WindowText:AppPalette.Text(dark), muted=contrast?SystemColors.WindowText:AppPalette.Muted(dark);
    Color accent=contrast?SystemColors.Highlight:AppPalette.Accent, accentInk=contrast?SystemColors.HighlightText:AppPalette.AccentInk; line=contrast?SystemColors.WindowText:AppPalette.Border(dark);
@@ -433,7 +433,7 @@ namespace GoodbyeTray {
    if(!remove && (languageOffered || L.Stored()==null)) {
     languageOffered=true;
     int current=Math.Max(0,Array.IndexOf(L.Codes,L.Current));
-    var language=new SoftButton { Text=L.Names[current],Glyph="flag",GlyphImage=L.Flag(L.Codes[current]),BackColor=background,Fill=surface,Ink=text,Edge=line,Circle=true,AccessibleName=L.T("Dil") };
+    var language=new SoftButton { Text=L.Names[current],Glyph="flag",FlagCode=L.Codes[current],BackColor=background,Fill=surface,Ink=text,Edge=line,Circle=true,AccessibleName=L.T("Dil") };
     language.Width=TextRenderer.MeasureText(language.Text,Font).Width+60; language.Height=36; language.Location=new Point(width-30-language.Width,32); Controls.Add(language); language.BringToFront();
     var menu=new ContextMenuStrip { ShowImageMargin=true,ShowCheckMargin=false };
     for(int i=0;i<L.Codes.Length;i++) {

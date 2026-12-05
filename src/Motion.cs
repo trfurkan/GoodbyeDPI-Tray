@@ -383,4 +383,149 @@ namespace GoodbyeTray {
    if(Focused && ShowFocusCues) using(var dot=new Pen(Ink) { DashStyle=DashStyle.Dot }) g.DrawRectangle(dot,Rectangle.Inflate(focus==0?br:mr,-4,-4));
   }
   static RectangleF Inset(Rectangle r,float press) { float i=press*1.5f; return new RectangleF(r.X+i,r.Y+i,r.Width-i*2,r.Height-i*2); }
- }}
+ }
+ // A click-through layered window that holds a picture over part of the screen. Frames are drawn straight into one
+ // top-down 32-bit DIB that stays selected in a memory DC for the overlay's life, so a frame allocates nothing and is
+ // handed to the window as is.
+ class Overlay : Form {
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd,IntPtr hdc,uint flags);
+  [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd,IntPtr hdcDst,ref POINT dst,ref SIZE size,IntPtr hdcSrc,ref POINT src,int key,ref BLENDFUNCTION blend,int flags);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+  [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
+  [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc,IntPtr obj);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr hdc,ref BITMAPINFOHEADER info,uint usage,out IntPtr bits,IntPtr section,uint offset);
+  [StructLayout(LayoutKind.Sequential)] struct BITMAPINFOHEADER { public int Size,Width,Height; public short Planes,BitCount; public int Compression,SizeImage,XPels,YPels,ClrUsed,ClrImportant; }
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X,Y; }
+  [StructLayout(LayoutKind.Sequential)] struct SIZE { public int W,H; }
+  [StructLayout(LayoutKind.Sequential,Pack=1)] struct BLENDFUNCTION { public byte Op,Flags,Alpha,Format; }
+  readonly IntPtr memory,surface,previous; readonly bool topmost; bool released;
+  protected readonly Bitmap Frame;
+  protected Overlay(Rectangle screen,bool topmost) {
+   this.topmost=topmost; int width=screen.Width, height=screen.Height;
+   var header=new BITMAPINFOHEADER { Size=Marshal.SizeOf(typeof(BITMAPINFOHEADER)),Width=width,Height=-height,Planes=1,BitCount=32 };
+   IntPtr bits=IntPtr.Zero; memory=CreateCompatibleDC(IntPtr.Zero); surface=memory==IntPtr.Zero?IntPtr.Zero:CreateDIBSection(memory,ref header,0,out bits,IntPtr.Zero,0);
+   if(surface==IntPtr.Zero) { if(memory!=IntPtr.Zero) DeleteDC(memory); released=true; throw new InvalidOperationException("DIB"); }
+   previous=SelectObject(memory,surface);
+   Frame=new Bitmap(width,height,width*4,System.Drawing.Imaging.PixelFormat.Format32bppPArgb,bits);
+   FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false; StartPosition=FormStartPosition.Manual; Bounds=screen;
+  }
+  // LAYERED, TRANSPARENT (clicks go through), TOOLWINDOW, NOACTIVATE and, for a hand-over between processes, TOPMOST.
+  protected override CreateParams CreateParams { get { var p=base.CreateParams; p.ExStyle|=0x80000|0x20|0x80|0x8000000|(topmost?0x8:0); return p; } }
+  protected override bool ShowWithoutActivation { get { return true; } }
+  // Shows the frame as it is now, at the given overall opacity.
+  protected void Push(byte alpha) {
+   if(IsDisposed || !IsHandleCreated || released) return;
+   var size=new SIZE { W=Frame.Width,H=Frame.Height }; var source=new POINT(); var target=new POINT { X=Left,Y=Top };
+   var blend=new BLENDFUNCTION { Op=0,Flags=0,Alpha=alpha,Format=1 }; // AC_SRC_OVER, AC_SRC_ALPHA
+   UpdateLayeredWindow(Handle,IntPtr.Zero,ref target,ref size,memory,ref source,0,ref blend,2); // ULW_ALPHA
+  }
+  // The window's client area as it looks now, drawn by the window itself so menus or other windows on top of it are
+  // not in the picture.
+  internal static Bitmap Snapshot(Form owner) {
+   var client=owner.RectangleToScreen(owner.ClientRectangle); var bounds=owner.Bounds;
+   using(var whole=new Bitmap(bounds.Width,bounds.Height,System.Drawing.Imaging.PixelFormat.Format32bppArgb)) {
+    bool ok;
+    using(var g=Graphics.FromImage(whole)) { IntPtr dc=g.GetHdc(); try { ok=PrintWindow(owner.Handle,dc,2); } finally { g.ReleaseHdc(dc); } } // PW_RENDERFULLCONTENT
+    var shot=new Bitmap(client.Width,client.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+    using(var g=Graphics.FromImage(shot)) {
+     if(ok) g.DrawImage(whole,new Rectangle(0,0,client.Width,client.Height),new Rectangle(client.X-bounds.X,client.Y-bounds.Y,client.Width,client.Height),GraphicsUnit.Pixel);
+     else g.CopyFromScreen(client.Location,Point.Empty,client.Size);
+    }
+    return shot;
+   }
+  }
+  internal static bool CanAnimate(Form owner) { return Motion.Enabled && owner.Visible && owner.IsHandleCreated && owner.WindowState!=FormWindowState.Minimized && owner.ClientSize.Width>0 && owner.ClientSize.Height>0; }
+  protected override void Dispose(bool disposing) {
+   if(disposing && !released) { released=true; Frame.Dispose(); SelectObject(memory,previous); DeleteObject(surface); DeleteDC(memory); }
+   base.Dispose(disposing);
+  }
+ }
+ // A theme or language change as a circular reveal: the old look is held over the client area, and a circle of the
+ // new look grows out of the button that was used until it fills the window, with a soft glow in the accent color
+ // riding its edge. Without animations the change simply happens.
+ sealed class ThemeReveal : Overlay {
+  const int Duration=620;
+  // How far past the circle's edge a frame repaints: covers the widest glow ring and its anti-aliased rim.
+  const float Pad=14;
+  Form host; readonly Bitmap snapshot; readonly TextureBrush paint; readonly PointF origin; readonly float reach;
+  Color glow=Color.Empty; Timer clock; int start; bool done; float lastRadius=-1;
+  // Runs apply (which repaints the window in the new theme) behind the reveal; glow gives the new accent once applied.
+  internal static void Run(Form owner,Point origin,Action apply,Func<Color> glow) {
+   ThemeReveal reveal=null;
+   if(CanAnimate(owner)) {
+    Bitmap shot=null;
+    try { shot=Snapshot(owner); reveal=new ThemeReveal(owner,shot,origin); reveal.Cover(); }
+    catch(Exception) { if(reveal!=null) reveal.Dispose(); else if(shot!=null) shot.Dispose(); reveal=null; }
+   }
+   try { apply(); }
+   finally { if(reveal!=null) { try { reveal.glow=glow(); } catch(Exception) {} reveal.Animate(); } }
+  }
+  // A language change builds a new main window: the old one's look is held on top (topmost, since the new window comes
+  // to the front when shown), build makes and shows the new window in the same place, and the circle reveals it.
+  internal static Form Swap(Form old,Point origin,Func<Form> build,Color glow) {
+   ThemeReveal reveal=null;
+   if(CanAnimate(old)) {
+    Bitmap shot=null;
+    try { shot=Snapshot(old); reveal=new ThemeReveal(old,shot,origin,true); reveal.CreateHandle(); reveal.Draw(0); reveal.Show(); }
+    catch(Exception) { if(reveal!=null) reveal.Dispose(); else if(shot!=null) shot.Dispose(); reveal=null; }
+   }
+   Form next=null;
+   try { next=build(); }
+   finally {
+    if(reveal!=null) {
+     if(next==null) reveal.Dispose();
+     else { reveal.host=next; next.Move+=reveal.Stop; next.Resize+=reveal.Stop; reveal.glow=glow; reveal.Animate(); }
+    }
+   }
+   return next;
+  }
+  ThemeReveal(Form owner,Bitmap snapshot,Point origin,bool topmost=false) : base(owner.RectangleToScreen(owner.ClientRectangle),topmost) {
+   host=owner; this.snapshot=snapshot; this.origin=origin; paint=new TextureBrush(snapshot);
+   // Far enough to cover the corner furthest from where the circle starts.
+   float w=snapshot.Width, h=snapshot.Height, dx=Math.Max(origin.X,w-origin.X), dy=Math.Max(origin.Y,h-origin.Y);
+   reach=(float)Math.Sqrt(dx*dx+dy*dy)+24;
+  }
+  // The old look over the whole window, shown before the theme changes underneath.
+  void Cover() { CreateHandle(); Draw(0); Show(host); host.Move+=Stop; host.Resize+=Stop; }
+  void Animate() {
+   start=Motion.Now; clock=new Timer { Interval=15 };
+   clock.Tick+=delegate { if(done) return; float t=Math.Min(1,(Motion.Now-start)/(float)Duration); if(t>=1) { Finish(); return; } Draw(t); };
+   clock.Start();
+  }
+  void Stop(object sender,EventArgs e) { Finish(); }
+  void Finish() { if(done) return; done=true; host.Move-=Stop; host.Resize-=Stop; if(clock!=null) clock.Dispose(); Close(); Dispose(); }
+  void Draw(float t) {
+   float r=reach*Motion.EaseInOut(t);
+   using(var g=Graphics.FromImage(Frame)) {
+    g.SmoothingMode=SmoothingMode.AntiAlias; g.PixelOffsetMode=PixelOffsetMode.HighQuality;
+    // After the first frame only the band the edge swept since the last one changes: inside it the window is already
+    // clear, outside it the old picture is untouched.
+    if(lastRadius>=0) using(var band=new GraphicsPath(FillMode.Alternate)) {
+     float outer=r+Pad, inner=lastRadius-Pad;
+     band.AddEllipse(origin.X-outer,origin.Y-outer,outer*2,outer*2);
+     if(inner>0) band.AddEllipse(origin.X-inner,origin.Y-inner,inner*2,inner*2);
+     g.SetClip(band);
+    }
+    g.Clear(Color.Transparent);
+    // The old picture everywhere except inside the growing circle, where the new theme already shows.
+    using(var path=new GraphicsPath(FillMode.Alternate)) {
+     path.AddRectangle(new Rectangle(Point.Empty,Frame.Size));
+     if(r>0.5f) path.AddEllipse(origin.X-r,origin.Y-r,r*2,r*2);
+     g.FillPath(paint,path);
+    }
+    // A glow on the edge: a few widening rings that fade as the circle nears the corners.
+    if(r>0.5f && !glow.IsEmpty) {
+     float fade=1-Motion.EaseInOut(Math.Max(0,(t-0.55f)/0.45f));
+     for(int i=3;i>=0;i--) {
+      int alpha=(int)(fade*(i==0?200:70/i));
+      if(alpha<=0) continue;
+      using(var pen=new Pen(Color.FromArgb(alpha,glow),i==0?2.2f:2.2f+i*5)) g.DrawEllipse(pen,origin.X-r,origin.Y-r,r*2,r*2);
+     }
+    }
+   }
+   lastRadius=r; Push(255);
+  }
+  protected override void Dispose(bool disposing) { if(disposing) { paint.Dispose(); snapshot.Dispose(); } base.Dispose(disposing); }
+ }
+}

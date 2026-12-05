@@ -62,7 +62,9 @@ try {
  $setTheme.Invoke($form,[object[]]@('black',$false)) | Out-Null
  if (-not $themeButton.Text.Contains('Karanlık')) { throw 'Karanlık tema düğmesi güncellenmedi.' }
  $setTheme.Invoke($form,[object[]]@('system',$false)) | Out-Null
- if (-not $themeButton.Text.Contains('Sistem')) { throw 'Sistem teması seçilemedi.' }
+ if (-not $themeButton.Text.Contains('Otomatik')) { throw 'Otomatik tema seçilemedi.' }
+ $setTheme.Invoke($form,[object[]]@('light/rose',$false)) | Out-Null
+ if (-not $themeButton.Text.Contains('Sakura')) { throw 'Renk ve açıklık ayrı seçilemedi.' }
 } finally { $form.Dispose() }
 Write-Output 'PASS: Aydınlık, karanlık ve sistem teması; kullanıcı tercihi değiştirilmeden doğrulandı.'
 Write-Output 'PASS: Başlat/durdur, bekleyen profil, işlem kilidi, kalıcı sonuç ve kurulum eksikliği durumları.'

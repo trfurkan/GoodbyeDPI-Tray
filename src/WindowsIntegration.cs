@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Shell;
@@ -30,10 +31,30 @@ namespace GoodbyeTray {
  }
  static class AppPalette {
   internal static readonly Color Danger=Color.FromArgb(159,57,65);
-  // Each theme picks its tones and accent here; every window reads them through these helpers.
-  internal static string Variant="black";
+  // A theme is a brightness (follow Windows, light or dark) and a color; it is saved as "brightness/color", e.g. "dark/cyan".
+  // Variant is the color in use and Dark the brightness in use; every window reads its tones through the helpers below.
+  internal static string Variant="blue";
+  internal static bool Dark=true;
+  internal static readonly string[] Colors={"blue","cyan","rose","orange","green","amber"};
+  internal static readonly string[] Brightnesses={"system","light","dark"};
+  // Names saved by earlier versions; they still work and map onto a brightness and a color.
   internal static readonly string[] Modes={"light","black","ocean","sakura","sunset","android","champagne","system"};
-  internal static bool IsDark(string mode) { return mode!="light" && mode!="champagne" && mode!="system"; }
+  static readonly string[] LegacyBrightness={"light","dark","dark","dark","dark","dark","light","system"}, LegacyColor={"blue","blue","cyan","rose","orange","green","amber","blue"};
+  internal static bool Valid(string mode) { string b,c; return Split(mode,out b,out c); }
+  // Unknown names (removed themes too) read as dark blue, the default.
+  internal static bool Split(string mode,out string brightness,out string color) {
+   brightness="dark"; color="blue"; if(mode==null) return false;
+   int legacy=Array.IndexOf(Modes,mode); if(legacy>=0) { brightness=LegacyBrightness[legacy]; color=LegacyColor[legacy]; return true; }
+   int slash=mode.IndexOf('/'); if(slash<0) return false;
+   string b=mode.Substring(0,slash), c=mode.Substring(slash+1);
+   if(Array.IndexOf(Brightnesses,b)<0 || Array.IndexOf(Colors,c)<0) return false;
+   brightness=b; color=c; return true;
+  }
+  internal static string Join(string brightness,string color) { return brightness+"/"+color; }
+  internal static bool IsDark(string mode) { string b,c; Split(mode,out b,out c); return b=="dark"; }
+  internal static bool FollowsWindows(string mode) { string b,c; Split(mode,out b,out c); return b=="system"; }
+  // Light or dark as shown now: a theme that follows Windows reads Windows' own setting.
+  internal static bool ShowsDark(string mode) { return FollowsWindows(mode)?WindowsDark():IsDark(mode); }
   // Background, surface, text, muted, border, selection, console; then accent and the text color on it.
   static readonly int[] Light={0xEFF4FC,0xF8FAFF,0x0D1F45,0x506384,0xCEDAEE,0xE2EDFF,0xF7F9FD,0x144EE0,0xFFFFFF},   // Aydınlık
    Black={0x060608,0x141418,0xF0F0F4,0x9EA0AA,0x2A2A30,0x1E263C,0x000000,0x144EE0,0xFFFFFF},                       // Karanlık
@@ -41,8 +62,21 @@ namespace GoodbyeTray {
    Sakura={0x130F14,0x221A24,0xFCE7F3,0xC9A9BC,0x3E2E41,0x4A2033,0x0B080C,0xF43F5E,0xFFFFFF},                      // Sakura
    Sunset={0x16120F,0x261E19,0xFFEDD5,0xC9AE96,0x433429,0x4A2A12,0x0D0A08,0xF97316,0x1A0E05},                      // Güneş Batımı
    Android={0x0D1610,0x16261D,0xECFDF5,0x9CC7B0,0x2A4535,0x123D2C,0x070D09,0x10B981,0x04140C},                     // Android
-   Champagne={0xF7F5F0,0xFFFFFF,0x292524,0x6B645F,0xE7E2D8,0xFDF0DC,0xFBFAF7,0xD97706,0x1C1917};                   // Şampanya (light)
-  static int[] Set(bool dark) { if(!dark) return Variant=="champagne"?Champagne:Light; switch(Variant) { case "ocean": return Ocean; case "sakura": return Sakura; case "sunset": return Sunset; case "android": return Android; default: return Black; } }
+   Champagne={0xF7F5F0,0xFFFFFF,0x292524,0x6B645F,0xE7E2D8,0xFDF0DC,0xFBFAF7,0xD97706,0x1C1917},                   // Şampanya (light)
+   // The other colors in light: a neutral light base with the color's accent and a selection tinted by it.
+   LightCyan={0xF3F6F8,0xFFFFFF,0x0F1D26,0x53636E,0xD6E0E6,0xD9F2F7,0xF8FAFB,0x0891B2,0xFFFFFF},
+   LightRose={0xF8F4F6,0xFFFFFF,0x2A1520,0x6E5662,0xE7DADF,0xFCE4EA,0xFBF9FA,0xE11D48,0xFFFFFF},
+   LightOrange={0xF8F5F2,0xFFFFFF,0x2A1A10,0x6E5E52,0xE7DED6,0xFDE9D9,0xFBF9F7,0xEA580C,0xFFFFFF},
+   LightGreen={0xF2F7F4,0xFFFFFF,0x0F2218,0x52685B,0xD5E3DA,0xD9F3E8,0xF8FBF9,0x059669,0xFFFFFF},
+   // Champagne in dark: the dark base with its amber accent.
+   DarkAmber={0x0C0A08,0x1A1612,0xFDF6EC,0xB8AA98,0x372E24,0x3A2A10,0x060504,0xF59E0B,0x1C1917};
+  static int[] Set(bool dark) {
+   if(dark) switch(Variant) { case "cyan": return Ocean; case "rose": return Sakura; case "orange": return Sunset; case "green": return Android; case "amber": return DarkAmber; default: return Black; }
+   switch(Variant) { case "cyan": return LightCyan; case "rose": return LightRose; case "orange": return LightOrange; case "green": return LightGreen; case "amber": return Champagne; default: return Light; }
+  }
+  // A color's accent in light or dark, for the color dots of the theme picker.
+  internal static Color AccentOf(string color,bool dark) { string was=Variant; Variant=color; try { return Pick(dark,7); } finally { Variant=was; } }
+  internal static Color BackgroundOf(string color,bool dark) { string was=Variant; Variant=color; try { return Pick(dark,0); } finally { Variant=was; } }
   static Color Pick(bool dark,int slot) { return Color.FromArgb(unchecked((int)0xFF000000)|Set(dark)[slot]); }
   internal static Color Background(bool dark) { return Pick(dark,0); }
   internal static Color Surface(bool dark) { return Pick(dark,1); }
@@ -52,23 +86,240 @@ namespace GoodbyeTray {
   internal static Color Selection(bool dark) { return Pick(dark,5); }
   internal static Color Console(bool dark) { return Pick(dark,6); }
   // Light accents (cyan, orange, green, amber) carry dark text instead of white.
-  internal static Color Accent { get { return Pick(IsDark(Variant),7); } }
-  internal static Color AccentInk { get { return Pick(IsDark(Variant),8); } }
-  // Links on dark backgrounds: the theme's own accent, a lighter blue on the two blue themes.
-  internal static Color Mint { get { return Variant=="black" || Variant=="light"?Color.FromArgb(127,174,255):Accent; } }
-  // Karanlık unless the user picked something else; read here too for windows that open before the main one.
-  // Themes that were removed (Lacivert, Mor, Titanyum, Saf Bulut, Gümüş Buz, Siber Grafit) also fall back to Karanlık.
-  internal static string SavedTheme() { return StoredTheme() ?? "black"; }
+  internal static Color Accent { get { return Pick(Dark,7); } }
+  internal static Color AccentInk { get { return Pick(Dark,8); } }
+  // Links on dark backgrounds: the theme's own accent, a lighter blue on the blue theme.
+  internal static Color Mint { get { return Variant=="blue"?Color.FromArgb(127,174,255):Accent; } }
+  // Sets the color and brightness every window paints with, from a saved theme.
+  internal static bool Use(string mode) { Variant=VariantOf(mode); Dark=ShowsDark(mode); return Dark; }
+  // Dark blue unless the user picked something else; read here too for windows that open before the main one.
+  // Themes that were removed (Lacivert, Mor, Titanyum, Saf Bulut, Gümüş Buz, Siber Grafit) also fall back to it.
+  internal static string SavedTheme() { return StoredTheme() ?? "dark/blue"; }
   // The saved theme, or null when the user never had one (a first install).
   internal static string StoredTheme() {
-   try { using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\GoodbyeDPITray")) { string saved=key==null?null:key.GetValue("Theme") as string; if(saved==null) return null; return Array.IndexOf(Modes,saved)>=0?saved:"black"; } }
+   try { using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\GoodbyeDPITray")) { string saved=key==null?null:key.GetValue("Theme") as string; if(saved==null) return null; return Valid(saved)?saved:"dark/blue"; } }
    catch { return null; }
   }
   internal static bool WindowsDark() {
    try { using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) return key!=null && Convert.ToInt32(key.GetValue("AppsUseLightTheme",1))==0; }
    catch { return false; }
   }
-  internal static string VariantOf(string mode) { return mode=="system"?"black":mode; }
+  internal static string VariantOf(string mode) { string b,c; Split(mode,out b,out c); return c; }
+ }
+ // The theme picker under the theme button: three buttons for the brightness (follow Windows, light, dark), a row of
+ // color dots shown as they look in the current brightness, and the chosen theme's name. A click picks at once.
+ sealed class ThemePicker : Control {
+  internal Color Surface=Color.White,Ink=Color.Black,Muted=Color.Gray,Edge=Color.Silver,Accent=Color.RoyalBlue,AccentInk=Color.White;
+  internal bool Dark;
+  internal event Action<string> Picked;
+  string brightness="dark",color="blue";
+  int hover=-1; // 0..2 brightness buttons, 10..15 color dots
+  readonly ToolTip tip=new ToolTip { InitialDelay=350 };
+  // The choice is marked so it cannot be missed: the brightness highlight slides to the new button, the ring slides to
+  // the new color, and the chosen dot grows with a check mark in it (pop runs 0 to 1 with a small overshoot).
+  readonly Tween slide,ring,pop,swap;
+  // The theme the name label showed before the last pick; while swap runs 0 to 1 it slides out as the new one slides in.
+  string oldBrightness="dark",oldColor="blue";
+  // Set from outside (the theme changed elsewhere): the marks move there at once, without the slide.
+  internal string Mode { set {
+   string b,c; AppPalette.Split(value,out b,out c); if(b==brightness && c==color) return;
+   brightness=b; color=c; oldBrightness=b; oldColor=c; slide.Jump(Array.IndexOf(AppPalette.Brightnesses,b)); ring.Jump(Array.IndexOf(AppPalette.Colors,c)); pop.Jump(1); swap.Jump(1);
+  } }
+  public ThemePicker() {
+   SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+   slide=new Tween(this,2); ring=new Tween(this,0); pop=new Tween(this,1); swap=new Tween(this,1);
+   Cursor=Cursors.Hand; AccessibleRole=AccessibleRole.Grouping; AccessibleName=L.T("Tema");
+  }
+  float F { get { return Math.Max(1f,DeviceDpi/96f); } }
+  int S(float px) { return (int)Math.Round(px*F); }
+  internal Size Preferred { get { return new Size(S(300),S(240)); } }
+  Rectangle Segment(int i) { int pad=S(14), w=(Width-pad*2)/3; return new Rectangle(pad+i*w,S(66),w,S(36)); }
+  Rectangle Dot(int i) { int pad=S(18), d=S(26), gap=(Width-pad*2-d*6)/5; return new Rectangle(pad+i*(d+gap),S(140),d,d); }
+  int HitTest(Point p) {
+   for(int i=0;i<3;i++) if(Segment(i).Contains(p)) return i;
+   for(int i=0;i<6;i++) { var r=Dot(i); r.Inflate(S(5),S(5)); if(r.Contains(p)) return 10+i; }
+   return -1;
+  }
+  protected override void OnMouseMove(MouseEventArgs e) {
+   int h=HitTest(e.Location); if(h==hover) return; hover=h; Invalidate();
+   tip.SetToolTip(this,h>=10?MainForm.ColorName(AppPalette.Colors[h-10]):h>=0?MainForm.BrightnessName(AppPalette.Brightnesses[h]):null);
+  }
+  protected override void OnMouseLeave(EventArgs e) { hover=-1; Invalidate(); base.OnMouseLeave(e); }
+  protected override void OnMouseUp(MouseEventArgs e) {
+   base.OnMouseUp(e); if(e.Button!=MouseButtons.Left) return;
+   int h=HitTest(e.Location); if(h<0) return;
+   string b=h<10?AppPalette.Brightnesses[h]:brightness, c=h>=10?AppPalette.Colors[h-10]:color;
+   if(b==brightness && c==color) return;
+   if(b!=brightness) slide.To(Array.IndexOf(AppPalette.Brightnesses,b),300);
+   if(c!=color) { ring.To(Array.IndexOf(AppPalette.Colors,c),320); pop.Jump(0); pop.To(1,480); }
+   oldBrightness=brightness; oldColor=color; swap.Jump(0); swap.To(1,420);
+   brightness=b; color=c; Invalidate();
+   if(Picked!=null) Picked(AppPalette.Join(b,c));
+  }
+  protected override void Dispose(bool disposing) { if(disposing) tip.Dispose(); base.Dispose(disposing); }
+  internal static GraphicsPath Round(Rectangle r,int radius) { var p=new GraphicsPath(); int d=Math.Min(radius*2,Math.Min(r.Width,r.Height)); p.AddArc(r.X,r.Y,d,d,180,90); p.AddArc(r.Right-d,r.Y,d,d,270,90); p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90); p.AddArc(r.X,r.Bottom-d,d,d,90,90); p.CloseFigure(); return p; }
+  protected override void OnPaint(PaintEventArgs e) {
+   var g=e.Graphics; g.Clear(Surface); g.SmoothingMode=SmoothingMode.AntiAlias;
+   var title=Fonts.Get(Fonts.Ui.Name,16f,FontStyle.Bold); var label=Fonts.Get(Fonts.Ui.Name,9f); var small=Fonts.Get(Fonts.Ui.Name,8.5f);
+   // A large title across the top, centered like a header.
+   TextRenderer.DrawText(g,L.T("Tema"),title,new Rectangle(0,S(12),Width,S(40)),Ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
+   // Brightness: a track with three buttons and an accent highlight that slides to the chosen one.
+   var track=Rectangle.Union(Segment(0),Segment(2));
+   using(var path=Round(track,S(10))) using(var brush=new SolidBrush(Motion.Mix(Surface,Ink,0.07f))) g.FillPath(brush,path);
+   float at=Math.Max(0,Math.Min(2,slide.Value)); int low=(int)Math.Floor(at), high=Math.Min(2,low+1); float part=at-low;
+   var from=Segment(low); var toward=Segment(high);
+   for(int i=0;i<3;i++) if(hover==i && Math.Abs(at-i)>0.5f) { var seg=Segment(i); seg.Inflate(-S(3),-S(3)); using(var path=Round(seg,S(8))) using(var brush=new SolidBrush(Motion.Mix(Surface,Ink,0.12f))) g.FillPath(brush,path); }
+   var pill=new Rectangle((int)Math.Round(from.X+(toward.X-from.X)*part),from.Y,from.Width,from.Height); pill.Inflate(-S(3),-S(3));
+   using(var path=Round(pill,S(8))) {
+    using(var glow=new Pen(Color.FromArgb(70,Accent),S(4))) g.DrawPath(glow,path);
+    using(var brush=new SolidBrush(Accent)) g.FillPath(brush,path);
+   }
+   for(int i=0;i<3;i++) {
+    var seg=Segment(i); seg.Inflate(-S(3),-S(3));
+    // The text turns to the accent's own ink as the highlight passes under it.
+    Color ink=Motion.Mix(Ink,AccentInk,1-Math.Min(1,Math.Abs(at-i))); string name=MainForm.BrightnessName(AppPalette.Brightnesses[i]);
+    var font=AppPalette.Brightnesses[i]==brightness?Fonts.Get(Fonts.Ui.Name,9f,FontStyle.Bold):label;
+    int textWidth=TextRenderer.MeasureText(g,name,font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width, icon=S(14), total=icon+S(6)+textWidth;
+    int x=seg.X+Math.Max(0,(seg.Width-total)/2), cy=seg.Y+seg.Height/2;
+    DrawIcon(g,i,new RectangleF(x,cy-icon/2f,icon,icon),ink);
+    TextRenderer.DrawText(g,name,font,new Rectangle(x+icon+S(6),seg.Y,Math.Max(1,seg.Right-x-icon-S(6)),seg.Height),ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+   }
+   TextRenderer.DrawText(g,L.T("Renk"),small,new Rectangle(0,S(112),Width,S(18)),Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
+   // Colors: each dot is the color's accent in the brightness shown now. The chosen one is larger with a check mark
+   // in it and a thick ring around it; a dot under the mouse only grows a little, so it never looks chosen.
+   int chosen=Array.IndexOf(AppPalette.Colors,color); float p=pop.Value, grow=p>=1?1:(float)(p+Math.Sin(Math.PI*p)*0.3);
+   for(int i=0;i<6;i++) {
+    var dot=Dot(i); string c=AppPalette.Colors[i]; Color fill=AppPalette.AccentOf(c,Dark);
+    float scale=i==chosen?1+0.24f*grow:hover==10+i?1.1f:1f, d=dot.Width*scale, cx=dot.X+dot.Width/2f, cy=dot.Y+dot.Height/2f;
+    using(var brush=new SolidBrush(fill)) g.FillEllipse(brush,cx-d/2,cy-d/2,d,d);
+    if(i==chosen && grow>0.05f) {
+     // The check is white on dark colors and nearly black on light ones.
+     Color mark=fill.GetBrightness()>0.62f?Color.FromArgb(28,25,23):Color.White; float k=d*0.2f*Math.Min(1,grow);
+     using(var pen=new Pen(mark,Math.Max(2f,S(2.4f))) { StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round })
+      g.DrawLines(pen,new[]{new PointF(cx-k*1.15f,cy+k*0.05f),new PointF(cx-k*0.25f,cy+k*0.95f),new PointF(cx+k*1.3f,cy-k*0.85f)});
+    }
+   }
+   // The ring slides from the old color to the new one.
+   float rat=Math.Max(0,Math.Min(5,ring.Value)); int rl=(int)Math.Floor(rat), rh=Math.Min(5,rl+1); float rp=rat-rl;
+   var ra=Dot(rl); var rb=Dot(rh); float rcx=ra.X+ra.Width/2f+((rb.X+rb.Width/2f)-(ra.X+ra.Width/2f))*rp, rcy=ra.Y+ra.Height/2f, rr=ra.Width*1.24f/2+S(5);
+   using(var pen=new Pen(Ink,S(2.5f))) g.DrawEllipse(pen,rcx-rr,rcy-rr,rr*2,rr*2);
+   DrawName(g);
+  }
+  // The chosen theme, set plainly under the dots: the brightness in small spaced capitals, the color's name large
+  // under it, and a short line in the color. On a pick the old name slides up and fades while the new one rises in.
+  void DrawName(Graphics g) {
+   float t=swap.Value; var area=new Rectangle(0,S(178),Width,S(58));
+   var clip=g.Clip; g.SetClip(area,CombineMode.Intersect);
+   if(t<1) NameLine(g,area,oldBrightness,oldColor,1-t,-t*S(16));
+   NameLine(g,area,brightness,color,t,(1-t)*S(16));
+   g.Clip=clip;
+  }
+  void NameLine(Graphics g,Rectangle area,string b,string c,float shown,float shift) {
+   if(shown<=0.01f) return;
+   int y=(int)Math.Round(area.Y+shift); var flags=TextFormatFlags.HorizontalCenter|TextFormatFlags.Top|TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding;
+   // Spaced capitals, drawn as smooth shapes: small letters drawn one by one as text came out jagged.
+   string over=MainForm.BrightnessName(b).ToUpper(L.Culture);
+   using(var caps=new GraphicsPath()) {
+    var family=Fonts.Get(Fonts.Ui.Name,10f,FontStyle.Bold).FontFamily; float em=8.5f*DeviceDpi/72f, space=em*0.22f, x=0;
+    using(var format=(StringFormat)StringFormat.GenericTypographic.Clone()) {
+     format.FormatFlags|=StringFormatFlags.MeasureTrailingSpaces;
+     foreach(char letter in over) {
+      using(var one=new GraphicsPath()) {
+       one.AddString(letter.ToString(),family,(int)FontStyle.Bold,em,new PointF(x,0),format);
+       var box=one.GetBounds(); caps.AddPath(one,false);
+       x+=letter==' '?em*0.3f:(box.Width>0?box.Right-x:em*0.3f)+space;
+      }
+     }
+    }
+    var all=caps.GetBounds();
+    using(var place=new Matrix()) { place.Translate((Width-all.Width)/2f-all.X,y+S(1)-all.Y); caps.Transform(place); }
+    var smooth=g.SmoothingMode; g.SmoothingMode=SmoothingMode.AntiAlias;
+    using(var brush=new SolidBrush(Motion.Mix(Surface,Muted,shown))) g.FillPath(brush,caps);
+    g.SmoothingMode=smooth;
+   }
+   var big=Fonts.Get(Fonts.Ui.Name,15f,FontStyle.Bold); string name=MainForm.ColorName(c);
+   int nameHeight=TextRenderer.MeasureText(g,name,big,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Height;
+   TextRenderer.DrawText(g,name,big,new Rectangle(0,y+S(14),Width,nameHeight+S(2)),Motion.Mix(Surface,Ink,shown),flags);
+   // The short line in the color under the name.
+   int line=S(24), top=y+S(14)+nameHeight+S(5);
+   using(var brush=new SolidBrush(Motion.Mix(Surface,AppPalette.AccentOf(c,Dark),shown))) g.FillRectangle(brush,(Width-line)/2,top,line,Math.Max(2,S(2.5f)));
+  }
+  // A crescent as one outline of two arcs: the moon's circle away from the bite, then the bite's circle back inside it.
+  // A region with the bite cut out is never anti-aliased, so its edge came out jagged.
+  static GraphicsPath Crescent(float ax,float ay,float ar,float bx,float by,float br) {
+   var path=new GraphicsPath(); float dx=bx-ax, dy=by-ay, d=(float)Math.Sqrt(dx*dx+dy*dy);
+   if(d<=0.01f || d>=ar+br || d<=Math.Abs(ar-br)) { path.AddEllipse(ax-ar,ay-ar,ar*2,ar*2); return path; }
+   float along=(ar*ar-br*br+d*d)/(2*d), h=(float)Math.Sqrt(Math.Max(0,ar*ar-along*along));
+   float px=ax+along*dx/d, py=ay+along*dy/d, ox=-dy/d*h, oy=dx/d*h;
+   float x1=px+ox, y1=py+oy, x2=px-ox, y2=py-oy;
+   double toward=Math.Atan2(dy,dx)*180/Math.PI;
+   double a1=Math.Atan2(y1-ay,x1-ax)*180/Math.PI, a2=Math.Atan2(y2-ay,x2-ax)*180/Math.PI;
+   double b2=Math.Atan2(y2-by,x2-bx)*180/Math.PI, b1=Math.Atan2(y1-by,x1-bx)*180/Math.PI;
+   // On the moon's circle the arc that stays away from the bite; on the bite's circle the arc that faces the moon.
+   float outer=Sweep(a1,a2,toward,false), inner=Sweep(b2,b1,toward+180,true);
+   path.AddArc(ax-ar,ay-ar,ar*2,ar*2,(float)a1,outer);
+   path.AddArc(bx-br,by-br,br*2,br*2,(float)b2,inner);
+   path.CloseFigure(); return path;
+  }
+  // Of the two ways round from one angle to another, the one whose middle is nearest to (or furthest from) a direction.
+  static float Sweep(double from,double to,double direction,bool nearest) {
+   double forward=((to-from)%360+360)%360, backward=forward-360;
+   Func<double,double> off=delegate(double sweep) { double mid=from+sweep/2, diff=((mid-direction)%360+540)%360-180; return Math.Abs(diff); };
+   bool pickForward=nearest?off(forward)<=off(backward):off(forward)>=off(backward);
+   return (float)(pickForward?forward:backward);
+  }
+  // Follow Windows: a circle half filled; light: a sun; dark: a crescent moon.
+  void DrawIcon(Graphics g,int which,RectangleF box,Color ink) {
+   float cx=box.X+box.Width/2, cy=box.Y+box.Height/2, r=box.Width/2;
+   using(var brush=new SolidBrush(ink)) using(var pen=new Pen(ink,Math.Max(1.4f,1.5f*F)) { StartCap=LineCap.Round,EndCap=LineCap.Round }) {
+    if(which==0) { g.DrawEllipse(pen,cx-r+1,cy-r+1,2*r-2,2*r-2); g.FillPie(brush,cx-r+1,cy-r+1,2*r-2,2*r-2,90,180); }
+    else if(which==1) {
+     float core=r*0.42f; g.FillEllipse(brush,cx-core,cy-core,2*core,2*core);
+     for(int k=0;k<8;k++) { double a=k*Math.PI/4; g.DrawLine(pen,cx+(float)Math.Cos(a)*r*0.68f,cy+(float)Math.Sin(a)*r*0.68f,cx+(float)Math.Cos(a)*r*0.98f,cy+(float)Math.Sin(a)*r*0.98f); }
+    } else {
+     using(var moon=Crescent(cx,cy,r*0.85f,cx+r*0.45f,cy-r*0.35f,r*0.8f)) g.FillPath(brush,moon);
+    }
+   }
+  }
+ }
+ // The language picker under the language button, in the theme picker's style: a large title and one card per
+ // language with its round flag and its own name; the language in use is outlined in the accent color.
+ sealed class LanguagePicker : Control {
+  internal Color Surface=Color.White,Ink=Color.Black,Muted=Color.Gray,Edge=Color.Silver,Accent=Color.RoyalBlue;
+  internal event Action<string> Picked;
+  internal string Code="tr";
+  int hover=-1;
+  public LanguagePicker() {
+   SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+   Cursor=Cursors.Hand; AccessibleRole=AccessibleRole.Grouping; AccessibleName=L.T("Dil");
+  }
+  float F { get { return Math.Max(1f,DeviceDpi/96f); } }
+  int S(float px) { return (int)Math.Round(px*F); }
+  internal Size Preferred { get { return new Size(S(300),S(168)); } }
+  Rectangle Card(int i) { int pad=S(14), gap=S(8), w=(Width-pad*2-gap*2)/3; return new Rectangle(pad+i*(w+gap),S(60),w,S(92)); }
+  int HitTest(Point p) { for(int i=0;i<L.Codes.Length;i++) if(Card(i).Contains(p)) return i; return -1; }
+  protected override void OnMouseMove(MouseEventArgs e) { int h=HitTest(e.Location); if(h!=hover) { hover=h; Invalidate(); } }
+  protected override void OnMouseLeave(EventArgs e) { hover=-1; Invalidate(); base.OnMouseLeave(e); }
+  protected override void OnMouseUp(MouseEventArgs e) {
+   base.OnMouseUp(e); if(e.Button!=MouseButtons.Left) return;
+   int h=HitTest(e.Location); if(h<0 || L.Codes[h]==Code) return;
+   if(Picked!=null) Picked(L.Codes[h]);
+  }
+  protected override void OnPaint(PaintEventArgs e) {
+   var g=e.Graphics; g.Clear(Surface); g.SmoothingMode=SmoothingMode.AntiAlias; g.PixelOffsetMode=PixelOffsetMode.HighQuality;
+   TextRenderer.DrawText(g,L.T("Dil"),Fonts.Get(Fonts.Ui.Name,16f,FontStyle.Bold),new Rectangle(0,S(12),Width,S(40)),Ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
+   var name=Fonts.Get(Fonts.Ui.Name,9.5f);
+   for(int i=0;i<L.Codes.Length;i++) {
+    var card=Card(i); bool chosen=L.Codes[i]==Code, hot=hover==i && !chosen;
+    using(var path=ThemePicker.Round(card,S(12))) {
+     using(var brush=new SolidBrush(chosen?Motion.Mix(Surface,Accent,0.14f):hot?Motion.Mix(Surface,Ink,0.08f):Motion.Mix(Surface,Ink,0.04f))) g.FillPath(brush,path);
+     using(var pen=new Pen(chosen?Accent:Motion.Mix(Surface,Ink,0.12f),chosen?S(2):1f)) g.DrawPath(pen,path);
+    }
+    float flag=S(34);
+    L.DrawFlag(g,new RectangleF(card.X+(card.Width-flag)/2f,card.Y+S(14),flag,flag),L.Codes[i]);
+    TextRenderer.DrawText(g,L.Names[i],name,new Rectangle(card.X,card.Y+S(56),card.Width,S(24)),chosen?Ink:Motion.Mix(Muted,Ink,0.4f),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+   }
+  }
  }
  static class WindowsIntegration {
   const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run", ApprovedKey=@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", TrayValue="GoodbyeDPITray";
@@ -113,7 +364,7 @@ namespace GoodbyeTray {
   internal static readonly string[] Actions={"show","start","stop","restart","profiles","settings","exit"};
   // The jump list keeps only the tasks that do something without opening the window; each has its own icon.
   internal static readonly string[] JumpActions={"start","stop","restart"};
-  internal static readonly string[] JumpTitles={L.T("GoodbyeDPI'ı başlat"),L.T("GoodbyeDPI'ı durdur"),L.T("GoodbyeDPI'ı yeniden başlat")};
+  internal static string[] JumpTitles { get { return new string[]{L.T("GoodbyeDPI'ı başlat"),L.T("GoodbyeDPI'ı durdur"),L.T("GoodbyeDPI'ı yeniden başlat")}; } }
   internal static JumpList BuildJumpList(string executable) {
    var list=new JumpList(); list.ShowRecentCategory=false; list.ShowFrequentCategory=false;
    for(int i=0;i<JumpActions.Length;i++) {

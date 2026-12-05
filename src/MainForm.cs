@@ -16,6 +16,10 @@ namespace GoodbyeTray {
   internal string Glyph;
   // Drawn in place of a line glyph when set, e.g. the selected theme's color swatch.
   internal Image GlyphImage;
+  // The theme to draw as a color swatch, drawn as shapes so its edge stays smooth (a small bitmap came out jagged).
+  internal string SwatchMode;
+  // The language whose round flag to draw, as shapes for the same reason.
+  internal string FlagCode;
   bool hovered,pressed,spinning;
   // Draws only the glyph, centered; Text stays for screen readers and the tooltip.
   internal bool IconOnly;
@@ -88,6 +92,8 @@ namespace GoodbyeTray {
      }
      else if(Glyph=="trash") { e.Graphics.DrawLine(pen,2,4,16,4); e.Graphics.DrawRectangle(pen,6,1,6,3); e.Graphics.DrawLines(pen,new[]{new Point(4,5),new Point(5,17),new Point(13,17),new Point(14,5)}); e.Graphics.DrawLine(pen,8,7,8,14); e.Graphics.DrawLine(pen,11,7,11,14); }
      else if(Glyph=="console") { e.Graphics.DrawLines(pen,new[]{new Point(2,3),new Point(8,9),new Point(2,15)}); e.Graphics.DrawLine(pen,10,15,17,15); }
+     else if(SwatchMode!=null) { e.Graphics.SmoothingMode=SmoothingMode.AntiAlias; MainForm.DrawSwatch(e.Graphics,new RectangleF(1,1,16,16),SwatchMode); }
+     else if(FlagCode!=null) { e.Graphics.SmoothingMode=SmoothingMode.AntiAlias; L.DrawFlag(e.Graphics,new RectangleF(1,1,16,16),FlagCode); }
      else if(GlyphImage!=null) e.Graphics.DrawImage(GlyphImage,1,1,16,16);
      else if(Glyph=="power") {
       // On hover the ring redraws itself from the top and the stem drops in after it.
@@ -371,33 +377,70 @@ namespace GoodbyeTray {
   bool sizing,stateReadPending;
   Form diagnosticsWindow;
   readonly SoftButton themeButton=new SoftButton(), languageButton=new SoftButton();
-  readonly ContextMenuStrip languageMenu=new ContextMenuStrip { ShowImageMargin=true,ShowCheckMargin=true,ImageScalingSize=new Size(20,20),MinimumSize=new Size(200,0),Padding=new Padding(5),Font=new Font(Fonts.Ui,10) };
-  // Every text is read once when windows are built, so a new language takes effect by reopening the app.
+  // The language picker under the language button, built like the theme picker (see LanguagePicker).
+  readonly ToolStripDropDown languageMenu=new ToolStripDropDown { Padding=Padding.Empty,DropShadowEnabled=true,AutoClose=true };
+  readonly LanguagePicker languagePicker=new LanguagePicker();
+  ToolStripControlHost languageHost;
+  void ShowLanguagePicker() {
+   if(languageMenu.Visible) { languageMenu.Close(); return; }
+   languagePicker.Surface=surface; languagePicker.Ink=foreground; languagePicker.Muted=secondary; languagePicker.Edge=border;
+   languagePicker.Accent=AppPalette.Accent; languagePicker.Code=L.Current; languagePicker.Invalidate();
+   languageMenu.BackColor=surface; languageMenu.Renderer=new MenuRenderer(surface,foreground,border) { Rounded=true };
+   var size=languagePicker.Preferred; languagePicker.Size=size; languageHost.Size=size;
+   languageMenu.Show(languageButton,new Point(languageButton.Width-size.Width,languageButton.Height+6));
+  }
+  // Every text is read once when windows are built, so a new language takes effect by building the main window anew,
+  // in this same process: the new window opens where this one is and spreads out of the language button in a growing
+  // circle, as a theme change does. This window closes once the new one is on screen.
   internal void ChangeLanguage(string code) {
    if(busy) return;
    if(code==L.Current) return;
    try { L.Save(code); } catch(Exception ex) { ReportError(ex); return; }
-   if(commands==null) return;
-   try { Process.Start(new ProcessStartInfo(Application.ExecutablePath,"--relaunch "+Process.GetCurrentProcess().Id) { UseShellExecute=false }).Dispose(); }
-   catch(Exception ex) { ReportError(ex); return; }
-   quitting=true; Close();
+   if(commands==null || Program.Ui==null) return;
+   var origin=PointToClient(languageButton.PointToScreen(new Point(languageButton.Width/2,languageButton.Height/2)));
+   try {
+    ThemeReveal.Swap(this,origin,delegate {
+     var next=new MainForm(true); next.TakeOver(this);
+     Program.Ui.MainForm=next; // closing this window no longer ends the app
+     next.Shown+=delegate { quitting=true; BeginInvoke((MethodInvoker)delegate { if(!IsDisposed) Close(); }); };
+     next.Show(); next.Activate();
+     return next;
+    },dark?AppPalette.Mint:AppPalette.Accent);
+   } catch(Exception ex) { if(Program.Ui.MainForm!=this && Program.Ui.MainForm!=null) { quitting=true; Close(); } ReportError(ex); }
   }
-  readonly ContextMenuStrip themeMenu=new ContextMenuStrip { ShowImageMargin=true,ShowCheckMargin=true,ImageScalingSize=new Size(20,20),MinimumSize=new Size(300,0),Padding=new Padding(5),Font=new Font(Fonts.Ui,10) };
-  string themePreference="black";
-  static readonly string[] ThemeModes=AppPalette.Modes, ThemeNames={L.T("Aydınlık"),L.T("Karanlık"),L.T("Okyanus"),"Sakura",L.T("Güneş Batımı"),"Android",L.T("Şampanya"),L.T("Sistem")}, ThemeLabels={L.T("Aydınlık"),L.T("Karanlık"),L.T("Okyanus"),"Sakura",L.T("Güneş Batımı"),"Android",L.T("Şampanya"),L.T("Windows'a uy")};
-  static string ThemeName(string mode) { int i=Array.IndexOf(ThemeModes,mode); return i<0?ThemeNames[0]:ThemeNames[i]; }
-  // A small preview of each theme for the menu: its background with the accent color; "system" is half light, half dark.
-  static Bitmap ThemeSwatch(string mode) {
-   var bitmap=new Bitmap(20,20); string was=AppPalette.Variant;
-   using(var g=Graphics.FromImage(bitmap)) {
-    g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-    AppPalette.Variant=AppPalette.VariantOf(mode); Color fill=AppPalette.Background(AppPalette.IsDark(mode) || mode=="system"), dot=AppPalette.Accent; AppPalette.Variant="black";
-    using(var brush=new SolidBrush(fill)) g.FillEllipse(brush,1,1,17,17);
-    if(mode=="system") using(var light=new SolidBrush(AppPalette.Background(false))) g.FillPie(light,1,1,17,17,90,180);
-    using(var accent=new SolidBrush(dot)) g.FillEllipse(accent,6.5f,6.5f,6,6);
-    using(var edge=new Pen(Color.FromArgb(120,128,128,140))) g.DrawEllipse(edge,1,1,17,17);
-   }
-   AppPalette.Variant=was; return bitmap;
+  // The theme picker under the theme button: the brightness on top, a row of color dots under it (see ThemePicker).
+  readonly ToolStripDropDown themeMenu=new ToolStripDropDown { Padding=Padding.Empty,DropShadowEnabled=true,AutoClose=true };
+  readonly ThemePicker themePicker=new ThemePicker();
+  ToolStripControlHost themeHost;
+  string themePreference="dark/blue";
+  internal static string BrightnessName(string brightness) { return brightness=="system"?L.T("Otomatik"):brightness=="light"?L.T("Aydınlık"):L.T("Karanlık"); }
+  internal static string ColorName(string color) {
+   switch(color) { case "cyan": return L.T("Okyanus"); case "rose": return "Sakura"; case "orange": return L.T("Güneş Batımı"); case "green": return L.T("Orman"); case "amber": return L.T("Şampanya"); default: return L.T("Mavi"); }
+  }
+  // The theme button's name: the color for a colored theme, the brightness for the blue one.
+  static string ThemeName(string mode) { string b,c; AppPalette.Split(mode,out b,out c); return c=="blue"?BrightnessName(b):ColorName(c); }
+  // A small preview of the theme for the theme button: its background with the accent color; following Windows is half light, half dark.
+  internal static void DrawSwatch(Graphics g,RectangleF box,string mode) {
+   string b,c; AppPalette.Split(mode,out b,out c); bool lit=b=="light";
+   float dot=box.Width*0.36f, cx=box.X+box.Width/2, cy=box.Y+box.Height/2;
+   using(var brush=new SolidBrush(AppPalette.BackgroundOf(c,!lit))) g.FillEllipse(brush,box);
+   if(b=="system") using(var light=new SolidBrush(AppPalette.BackgroundOf(c,false))) g.FillPie(light,box.X,box.Y,box.Width,box.Height,90,180);
+   using(var accent=new SolidBrush(AppPalette.AccentOf(c,!lit))) g.FillEllipse(accent,cx-dot/2,cy-dot/2,dot,dot);
+   using(var edge=new Pen(Color.FromArgb(120,128,128,140))) g.DrawEllipse(edge,box);
+  }
+  // Opens the picker under the theme button (or closes it when it is open), in the theme's current colors.
+  void ShowThemePicker() {
+   if(themeMenu.Visible) { themeMenu.Close(); return; }
+   PaintThemePicker();
+   var size=themePicker.Preferred; themePicker.Size=size; themeHost.Size=size;
+   themeMenu.Show(themeButton,new Point(themeButton.Width-size.Width,themeButton.Height+6));
+  }
+  // The picker follows the theme as it changes, so a pick shows in the picker too while it stays open.
+  void PaintThemePicker() {
+   themePicker.Surface=surface; themePicker.Ink=foreground; themePicker.Muted=secondary; themePicker.Edge=border;
+   themePicker.Accent=AppPalette.Accent; themePicker.AccentInk=AppPalette.AccentInk; themePicker.Dark=dark; themePicker.Mode=themePreference;
+   themeMenu.BackColor=surface; themeMenu.Renderer=new MenuRenderer(surface,foreground,border) { Rounded=true };
+   themePicker.Invalidate();
   }
   const string PreferencesKey=@"Software\GoodbyeDPITray";
   bool quitting,refreshing,busy,running,available,transition,dark;
@@ -423,15 +466,20 @@ namespace GoodbyeTray {
    closeButton.Click+=delegate { Close(); }; maximizeButton.HitThrough=true; minimizeButton.Click+=delegate { WindowState=FormWindowState.Minimized; };
    header.Controls.Add(closeButton); header.Controls.Add(maximizeButton); header.Controls.Add(minimizeButton);
    Resize+=delegate { maximizeButton.Restore=WindowState==FormWindowState.Maximized; };
-   for(int i=0;i<ThemeModes.Length;i++) { string choice=ThemeModes[i]; var item=new ToolStripMenuItem(ThemeLabels[i]) { Tag=choice,Image=ThemeSwatch(choice),AutoSize=false,Size=new Size(300,choice=="system"?72:40),Padding=new Padding(8,6,12,6) };
-    if(choice=="system") { item.AccessibleDescription=L.T("Temayı (Karanlık/Aydınlık) sistem tercihlerine göre otomatik ayarlar."); item.ImageAlign=ContentAlignment.TopCenter; } item.Click+=delegate { try { SetThemePreference(choice,true); notice.Text=L.T("Tema kaydedildi."); } catch(Exception ex) { ReportError(ex); } }; if(choice=="system") themeMenu.Items.Add(new ToolStripSeparator()); themeMenu.Items.Add(item); }
+   // A pick applies at once (spreading out of the theme button) and the picker stays open to try another.
+   themeHost=new ToolStripControlHost(themePicker) { Margin=Padding.Empty,Padding=Padding.Empty,AutoSize=false };
+   themeMenu.Items.Add(themeHost); Motion.FadeMenu(themeMenu);
+   themePicker.Picked+=delegate(string mode) { try { SetThemePreference(mode,true); notice.Text=L.T("Tema kaydedildi."); } catch(Exception ex) { ReportError(ex); } };
    themeButton.Size=new Size(112,26); themeButton.Margin=new Padding(0,7,10,7); themeButton.Circle=true; themeButton.AccessibleName=L.T("Görünüm teması"); themeButton.Glyph="swatch"; themeButton.Font=new Font(Fonts.Ui,9);
-   themeButton.Click+=delegate { foreach(ToolStripItem entry in themeMenu.Items) { var item=entry as ToolStripMenuItem; if(item!=null) item.Checked=Convert.ToString(item.Tag)==themePreference; } MenuRenderer.Prepare(themeMenu,surface,foreground,border,250); if(!themeMenu.Visible) themeMenu.Show(themeButton,new Point(themeButton.Width-250,themeButton.Height+6)); };
+   themeButton.Click+=delegate { ShowThemePicker(); };
    // Language picker left of the theme menu: the globe, the language's name and a menu of the languages with their flags.
    int current=Array.IndexOf(L.Codes,L.Current);
-   languageButton.Size=new Size(98,26); languageButton.Margin=new Padding(0,7,6,7); languageButton.Circle=true; languageButton.AccessibleName=L.T("Dil")+": "+L.Names[current]; languageButton.Glyph="flag"; languageButton.GlyphImage=L.Flag(L.Current); languageButton.Font=new Font(Fonts.Ui,9); languageButton.Text=L.Names[current]+"  ▾"; tips.SetToolTip(languageButton,L.T("Dil")+": "+L.Names[current]);
-   for(int i=0;i<L.Codes.Length;i++) { string code=L.Codes[i]; var item=new ToolStripMenuItem(L.Names[i]) { Tag=code,Image=L.Flag(code),AutoSize=false,Size=new Size(200,40),Padding=new Padding(8,6,12,6) }; item.Click+=delegate { ChangeLanguage(code); }; languageMenu.Items.Add(item); }
-   languageButton.Click+=delegate { foreach(ToolStripItem entry in languageMenu.Items) { var item=(ToolStripMenuItem)entry; item.Checked=Convert.ToString(item.Tag)==L.Current; } MenuRenderer.Prepare(languageMenu,surface,foreground,border,190); if(!languageMenu.Visible) languageMenu.Show(languageButton,new Point(0,languageButton.Height+6)); };
+   languageButton.Size=new Size(98,26); languageButton.Margin=new Padding(0,7,6,7); languageButton.Circle=true; languageButton.AccessibleName=L.T("Dil")+": "+L.Names[current]; languageButton.Glyph="flag"; languageButton.FlagCode=L.Current; languageButton.Font=new Font(Fonts.Ui,9); languageButton.Text=L.Names[current]+"  ▾"; tips.SetToolTip(languageButton,L.T("Dil")+": "+L.Names[current]);
+   // A pick closes the picker and the window changes language in place, spreading out of the language button.
+   languageHost=new ToolStripControlHost(languagePicker) { Margin=Padding.Empty,Padding=Padding.Empty,AutoSize=false };
+   languageMenu.Items.Add(languageHost); Motion.FadeMenu(languageMenu);
+   languagePicker.Picked+=delegate(string code) { languageMenu.Close(); ChangeLanguage(code); };
+   languageButton.Click+=delegate { ShowLanguagePicker(); };
    FitPill(languageButton); header.Controls.Add(themeButton); header.Controls.Add(languageButton);
    // Status card: the live shield mark and the state on the left, a line with the active profile and DNS under it,
    // and on the right the break menu and the main button.
@@ -788,6 +836,8 @@ namespace GoodbyeTray {
    catch(Exception ex) { ReportError(ex); }
   }
   void UpdatePace() {
+   // A window replaced on a language change closes after its successor shows; it no longer sets the pace.
+   if(Program.Ui!=null && Program.Ui.MainForm!=this) return;
    bool away=!Visible || WindowState==FormWindowState.Minimized;
    // A visible window animates at full rate even when another window has the focus; only hiding it stops the loops.
    Motion.SetPace(away?Motion.Stopped:Motion.Front);
@@ -1091,7 +1141,19 @@ namespace GoodbyeTray {
   protected override void OnActivated(EventArgs e) { base.OnActivated(e); if(cloaked) { PaintNow(); Cloak(false); } }
   void PaintNow() { if(IsHandleCreated) RedrawWindow(Handle,IntPtr.Zero,IntPtr.Zero,0x0185); } // RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW
   // The first view eases in once the window is fully drawn (a tray start, minimized, skips it).
-  protected override void OnShown(EventArgs e) { base.OnShown(e); bool fade=Motion.Enabled && WindowState!=FormWindowState.Minimized; if(fade) Opacity=0.01; PaintNow(); Cloak(false); if(fade) Motion.Fade(this); }
+  // A window that replaces another on a language change skips it: the language animation reveals it instead.
+  protected override void OnShown(EventArgs e) {
+   base.OnShown(e);
+   bool fade=!replacing && Motion.Enabled && WindowState!=FormWindowState.Minimized; if(fade) Opacity=0.01; PaintNow(); Cloak(false); if(fade) Motion.Fade(this);
+  }
+  bool replacing;
+  // After a language change this window replaces the previous one, in the same place and size.
+  internal void TakeOver(MainForm previous) {
+   replacing=true;
+   bool maximized=previous.WindowState==FormWindowState.Maximized;
+   StartPosition=FormStartPosition.Manual; Bounds=maximized?previous.RestoreBounds:previous.Bounds;
+   if(maximized) WindowState=FormWindowState.Maximized;
+  }
   void FitDashboard() {
    if(dashboard.RowStyles.Count<8 || startupContent==null) return;
    // The full layout needs about 750 px. Below that (small laptop screens) the settings drop their explanations
@@ -1180,17 +1242,24 @@ namespace GoodbyeTray {
   void ThemeChanged(object sender,UserPreferenceChangedEventArgs e) { if(IsHandleCreated && !IsDisposed) { try { BeginInvoke((MethodInvoker)delegate { if(!IsDisposed) ApplyTheme(true); }); } catch(InvalidOperationException) {} } }
   bool WindowsDark() { try { using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) return key!=null && Convert.ToInt32(key.GetValue("AppsUseLightTheme",1))==0; } catch { return false; } }
   internal void SetThemePreference(string value,bool persist) {
-   if(Array.IndexOf(ThemeModes,value)<0) throw new ArgumentException(L.T("Geçersiz tema."));
+   if(!AppPalette.Valid(value)) throw new ArgumentException(L.T("Geçersiz tema."));
    if(persist) using(var key=Registry.CurrentUser.CreateSubKey(PreferencesKey)) key.SetValue("Theme",value);
+   // Picked from the menu: the new theme spreads out of the theme button in a growing circle.
+   if(persist && value!=themePreference && themeButton.IsHandleCreated) {
+    var origin=PointToClient(themeButton.PointToScreen(new Point(themeButton.Width/2,themeButton.Height/2)));
+    ThemeReveal.Run(this,origin,delegate { themePreference=value; ApplyTheme(true); },delegate { return dark?AppPalette.Mint:AppPalette.Accent; });
+    return;
+   }
    themePreference=value; ApplyTheme(true);
   }
   void ApplyTheme(bool force) {
-   bool next=themeOverride??(themePreference=="system"?WindowsDark():AppPalette.IsDark(themePreference)); if(!force && next==dark && !SystemInformation.HighContrast) return; dark=next;
-   AppPalette.Variant=themeOverride==null?AppPalette.VariantOf(themePreference):"black";
+   bool next=themeOverride??(AppPalette.FollowsWindows(themePreference)?WindowsDark():AppPalette.IsDark(themePreference)); if(!force && next==dark && !SystemInformation.HighContrast) return; dark=next;
+   AppPalette.Variant=themeOverride==null?AppPalette.VariantOf(themePreference):"blue"; AppPalette.Dark=dark;
    themeButton.Text=ThemeName(themePreference)+"  ▾"; FitPill(themeButton); tips.SetToolTip(themeButton,L.T("Tema")+": "+ThemeName(themePreference));
-   var oldSwatch=themeButton.GlyphImage; themeButton.GlyphImage=ThemeSwatch(themePreference); if(oldSwatch!=null) oldSwatch.Dispose(); themeButton.Invalidate();
+   themeButton.SwatchMode=themePreference; themeButton.Invalidate();
    background=AppPalette.Background(dark); surface=AppPalette.Surface(dark); foreground=AppPalette.Text(dark); secondary=AppPalette.Muted(dark); border=AppPalette.Border(dark);
    if(SystemInformation.HighContrast) { background=SystemColors.Window; surface=SystemColors.Window; foreground=SystemColors.WindowText; secondary=SystemColors.WindowText; border=SystemColors.WindowText; }
+   PaintThemePicker();
    BackColor=background; PaintControls(this); ShowVersion(); PaintActionGroup(); WindowsIntegration.ThemeCaption(this,dark,background,foreground);
    if(diagnosticsWindow!=null && !diagnosticsWindow.IsDisposed) { ((EngineConsoleForm)diagnosticsWindow).ApplyPalette(dark); }
    PaintAccessChips(); if(accessFull!=null && !accessFull.IsDisposed) accessFull.ApplyPalette(dark);
