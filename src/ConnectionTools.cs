@@ -31,7 +31,8 @@ namespace GoodbyeTray {
     foreach(ToolStripItem item in menu.Items) item.AccessibleDescription=L.T("Süre bitince kendiliğinden devam eder.");
    }
    // The same look as the other menus: a title (with a muted line on what happens), then rows with a clock icon.
-   int width=Math.Max(260,toggle.Width);
+   // As wide as its longest line needs (in each language), not as wide as the button pair, so no empty band is left on the right.
+   int width=PauseMenuWidth(menu,paused);
    MenuRenderer.Prepare(menu,surface,foreground,border,width);
    menu.Renderer=new PauseMenuRenderer(surface,foreground,border,paused) { Rounded=true,Modern=true };
    foreach(ToolStripItem item in menu.Items) {
@@ -39,6 +40,20 @@ namespace GoodbyeTray {
     float f=menu.DeviceDpi/96f; item.Size=new Size(Math.Max(width,(int)Math.Round(width*f))-(int)Math.Round(10*f),(int)Math.Round((item is ToolStripLabel?(paused?34:56):38)*f));
    }
    return menu;
+  }
+  // The renderer's layout: the title and its muted line sit 12 px in from both sides; a row's text starts at 42 px
+  // (after the clock) and keeps 28 px free on the right. Measured at the screen's DPI, returned at 96 DPI like the rest.
+  static int PauseMenuWidth(ContextMenuStrip menu,bool paused) {
+   var font=Fonts.Get(Fonts.Ui.Name,10f); int need=0;
+   foreach(ToolStripItem item in menu.Items) {
+    if(item is ToolStripLabel) {
+     need=Math.Max(need,24+TextRenderer.MeasureText(item.Text,Fonts.Get(font,FontStyle.Bold)).Width);
+     if(!paused) need=Math.Max(need,24+TextRenderer.MeasureText(L.T("Süre bitince kendiliğinden devam eder."),Fonts.Get(font.FontFamily,8.5f)).Width);
+    } else need=Math.Max(need,42+TextRenderer.MeasureText(item.Text,font).Width+28);
+   }
+   float f=Math.Max(1f,menu.DeviceDpi/96f);
+   // The caller takes 10 px off each item and the menu keeps its own edge, so a little room is added back.
+   return Math.Max(200,(int)Math.Ceiling(need/f)+24);
   }
   static void SearchCommand(string action,int profile) {
    Program.RequireOwned();

@@ -103,42 +103,28 @@ namespace GoodbyeTray {
   internal const string ServiceName = "GoodbyeDPI";
   internal const string Dns = " --dns-addr 77.88.8.8 --dns-port 1253 --dnsv6-addr 2a02:6b8::feed:0ff --dnsv6-port 1253";
   // IDs 0..6 are persisted by older installations; never reorder them.
-  internal const int ZapretStart=7;
-  static readonly string[] AllNames = {L.T("Arx · önerilen"), L.T("Nyx · DNS'siz"), L.T("Kitsune · DNS'siz"), L.T("Nyx · DNS ile"), L.T("Kitsune · DNS ile"), L.T("Raijin · DNS ile"), L.T("Raijin · DNS'siz"), "Zapret 2 · Split", "Zapret 2 · Disorder", "Zapret 2 · Fake + Split", "Zapret 2 · Superonline", "Zapret 2 · Superonline TCP"};
-  const string ZapretCommon="--wf-tcp-out=80,443 --wf-tcp-in=80,443 --lua-init=@zapret-lib.lua --lua-init=@zapret-antidpi.lua --filter-tcp=80 --filter-l7=http --lua-desync=http_hostcase --new --filter-tcp=443 --filter-l7=tls ";
-  // Carrier preset used by zapret-win-turkey; effectiveness still depends on the line.
-  const string Superonline="--payload=tls_client_hello --lua-desync=multidisorder:pos=2:seqovl=1";
-  static readonly string[] AllArgs = {"-5 --set-ttl 5" + Dns, "--set-ttl 3", "-5", "--set-ttl 3" + Dns, "-5" + Dns, "-9" + Dns, "-9",
-   ZapretCommon+"--lua-desync=multisplit:pos=1,midsld",
-   ZapretCommon+"--lua-desync=multidisorder:pos=1,midsld",
-   ZapretCommon+"--lua-desync=fake:blob=fake_default_tls:tcp_md5 --lua-desync=multisplit:pos=1,midsld",
-   ZapretCommon+Superonline,
-   // Only this opt-in profile drops outbound QUIC Initial packets to permit TCP fallback.
-   ZapretCommon+Superonline+" --wf-udp-out=443 --new --filter-udp=443 --filter-l7=quic --payload=quic_initial --lua-desync=drop"};
-#if ENABLE_ZAPRET
-  internal static readonly bool ZapretEnabled=true;
-#else
-  internal static readonly bool ZapretEnabled=false;
-#endif
-  internal static readonly string[] Names=Available(AllNames);
-  internal static readonly string[] Args=Available(AllArgs);
-  static string[] Available(string[] catalog) { if(ZapretEnabled) return catalog; var result=new string[ZapretStart]; Array.Copy(catalog,result,result.Length); return result; }
+  internal const int ProfileCount=7;
+  // Ids 7..11 belonged to the experimental Zapret engine, which never shipped in a release. A service still set to one
+  // stays ours and moves to profile 0 on update (UpgradeProfile).
+  const int KnownIds=12;
+  internal static readonly string[] Names = {L.T("Arx · önerilen"), L.T("Nyx · DNS'siz"), L.T("Kitsune · DNS'siz"), L.T("Nyx · DNS ile"), L.T("Kitsune · DNS ile"), L.T("Raijin · DNS ile"), L.T("Raijin · DNS'siz")};
+  internal static readonly string[] Args = {"-5 --set-ttl 5" + Dns, "--set-ttl 3", "-5", "--set-ttl 3" + Dns, "-5" + Dns, "-9" + Dns, "-9"};
   internal static int UpgradeProfile(int profile) { return profile>=0 && profile<Args.Length?profile:0; }
-  internal static string MotorName(int profile) { return profile>=ZapretStart?"Zapret 2":"GoodbyeDPI"; }
+  internal static string MotorName(int profile) { return "GoodbyeDPI"; }
   // GoodbyeDPI profiles are shown in the order worth trying, each with DNS first. The ids themselves never change (see above).
   static readonly int[] GoodbyeOrder={0,3,1,4,2,5,6};
-  internal static int[] MotorProfiles(int profile) { if(profile<ZapretStart) return (int[])GoodbyeOrder.Clone(); int count=Args.Length-ZapretStart; var ids=new int[count]; for(int i=0;i<count;i++) ids[i]=ZapretStart+i; return ids; }
+  internal static int[] MotorProfiles(int profile) { return (int[])GoodbyeOrder.Clone(); }
   // The hover text for a GoodbyeDPI profile: what it does and how it treats DNS. The name's meaning is shown under the
-  // picker instead. Null for Zapret.
+  // picker instead.
   internal static string Describe(int profile) {
-   if(profile<0 || profile>=ZapretStart) return null;
+   if(profile<0 || profile>=ProfileCount) return null;
    string work=profile==0?L.T("GoodbyeDPI-Turkey'nin standart ayarı (Mod 5, TTL 5). Önce bunu dene."):profile==1 || profile==3?L.T("Sahte paketleri kısa ömürlü gönderir (TTL 3)."):profile==2 || profile==4?L.T("TTL kullanmaz (Mod 5). Sayfalar yavaş açılıyorsa dene."):L.T("Mod 9 ayarı. Diğerleri işe yaramazsa dene.");
    return work+"\n"+(Args[profile].EndsWith(Dns)?L.T("DNS'i kendisi yönlendirir."):L.T("DNS'e dokunmaz."));
   }
   // Every profile in the order menus show them.
-  internal static int[] DisplayOrder() { var list=new System.Collections.Generic.List<int>(GoodbyeOrder); if(Args.Length>ZapretStart) list.AddRange(MotorProfiles(ZapretStart)); return list.ToArray(); }
-  internal static string EngineFor(int profile) { if(profile<0 || profile>=Args.Length) throw new ArgumentOutOfRangeException("profile"); return profile<ZapretStart?Engine:Path.Combine(InstallDir,"zapret2",Environment.Is64BitOperatingSystem?"x86_64":"x86","winws2.exe"); }
-  internal static void ValidateEngine(int profile) { string path=EngineFor(profile); if(!File.Exists(path)) throw new FileNotFoundException(L.T("Motor dosyaları eksik. Güncel kurucuyla uygulamayı onar."),path); if(profile>=ZapretStart) foreach(string file in new[]{"cygwin1.dll","WinDivert.dll",Environment.Is64BitOperatingSystem?"WinDivert64.sys":"WinDivert32.sys","zapret-lib.lua","zapret-antidpi.lua"}) if(!File.Exists(Path.Combine(Path.GetDirectoryName(path),file))) throw new FileNotFoundException(L.T("Motor dosyaları eksik. Güncel kurucuyla uygulamayı onar."),file); }
+  internal static int[] DisplayOrder() { return (int[])GoodbyeOrder.Clone(); }
+  internal static string EngineFor(int profile) { if(profile<0 || profile>=Args.Length) throw new ArgumentOutOfRangeException("profile"); return Engine; }
+  internal static void ValidateEngine(int profile) { string path=EngineFor(profile); if(!File.Exists(path)) throw new FileNotFoundException(L.T("Motor dosyaları eksik. Güncel kurucuyla uygulamayı onar."),path); }
   // Another tool's engine usually runs as a service, so a normal user may not open it: that still means it is running.
   // The message names no product; the app behind it goes to the log only.
   internal static void CheckOtherEngines() {
@@ -167,7 +153,7 @@ namespace GoodbyeTray {
   }
   internal static string Engine { get { return Path.Combine(InstallDir, Environment.Is64BitOperatingSystem ? "x86_64" : "x86", "goodbyedpi.exe"); } }
   internal static string Binary(int profile) { return "\""+Path.Combine(InstallDir,"GoodbyeDPI.Tray.exe")+"\" --engine-service "+profile; }
-  internal static string LegacyBinary(int profile) { return profile<ZapretStart?"\""+Engine+"\" "+Args[profile]:null; }
+  internal static string LegacyBinary(int profile) { return profile<ProfileCount?"\""+Engine+"\" "+Args[profile]:null; }
   internal static void Configure(int profile) { ValidateEngine(profile); Sc("config GoodbyeDPI binPath= \"\\\""+Path.Combine(InstallDir,"GoodbyeDPI.Tray.exe")+"\\\" --engine-service "+profile+"\""); }
   // A key without ImagePath is a leftover (e.g. a service deleted before reboot), not an installed service.
   // Windows' default service permissions plus start (RP) and stop (WP) for signed-in users (IU). They already have
@@ -177,9 +163,9 @@ namespace GoodbyeTray {
   internal static string ServicePath() { using(var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\GoodbyeDPI")) { string path = key == null ? null : Convert.ToString(key.GetValue("ImagePath", null)); return String.IsNullOrWhiteSpace(path) ? null : path; } }
   internal static int OwnedProfile() { return OwnedProfileFromPath(ServicePath()); }
   internal static int Profile() { int profile=OwnedProfile(); return profile<Args.Length?profile:-1; }
-  internal static int OwnedProfileFromPath(string path) { if(path==null) return -1; for(int i=0;i<AllArgs.Length;i++) if(String.Equals(path,Binary(i),StringComparison.OrdinalIgnoreCase) || String.Equals(path,LegacyBinary(i),StringComparison.OrdinalIgnoreCase)) return i; return -1; }
+  internal static int OwnedProfileFromPath(string path) { if(path==null) return -1; for(int i=0;i<KnownIds;i++) if(String.Equals(path,Binary(i),StringComparison.OrdinalIgnoreCase) || String.Equals(path,LegacyBinary(i),StringComparison.OrdinalIgnoreCase)) return i; return -1; }
   // Another GoodbyeDPI service (e.g. GoodbyeDPI-Turkey's service_install script). Returns the matching profile so a takeover keeps the user's choice.
-  internal static int ForeignProfile() { string path = ServicePath(); if(path == null || OwnedProfile() >= 0) return -1; for(int i=0;i<ZapretStart;i++) if(path.EndsWith(" "+Args[i],StringComparison.OrdinalIgnoreCase)) return i; return 0; }
+  internal static int ForeignProfile() { string path = ServicePath(); if(path == null || OwnedProfile() >= 0) return -1; for(int i=0;i<ProfileCount;i++) if(path.EndsWith(" "+Args[i],StringComparison.OrdinalIgnoreCase)) return i; return 0; }
   internal static void RequireOwned() { if(OwnedProfile()<0) { string path = ServicePath(); throw new InvalidOperationException(path == null ? L.T("Bu uygulamanın hizmeti bulunamadı. GoodbyeDPI-Installer.exe ile kur ya da onar.") : L.T("Bilgisayarda başka bir GoodbyeDPI hizmeti var, ona dokunulmadı. Önce onu kaldır, sonra tekrar dene.\nHizmetin yolu: ") + path); } }
   internal static void Sc(string args) {
    using(var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"sc.exe"), args) { UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true, RedirectStandardError=true })) {

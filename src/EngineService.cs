@@ -156,12 +156,12 @@ namespace GoodbyeTray {
    get { try { using(var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(SettingsKey)) { int value=key==null?Default:Convert.ToInt32(key.GetValue("Dns",Default)); return value>=0 && value<Arguments.Length?value:Default; } } catch(Exception) { return Default; } }
    set { if(value<0 || value>=Arguments.Length) throw new ArgumentOutOfRangeException("value"); using(var key=Microsoft.Win32.Registry.LocalMachine.CreateSubKey(SettingsKey)) key.SetValue("Dns",value,Microsoft.Win32.RegistryValueKind.DWord); }
   }
-  internal static bool Uses(int profile) { return profile>=0 && profile<Program.ZapretStart && Program.Args[profile].EndsWith(Program.Dns); }
+  internal static bool Uses(int profile) { return profile>=0 && profile<Program.Args.Length && Program.Args[profile].EndsWith(Program.Dns); }
   // The arguments the engine runs with; the stored profile arguments keep Yandex so older service paths still match.
   internal static string EngineArgs(int profile) { string args=Program.Args[profile]; return Uses(profile)?args.Substring(0,args.Length-Program.Dns.Length)+Arguments[Selected]:args; }
  }
  // With "only blocked sites" on, GoodbyeDPI applies its tricks only to these hosts and their subdomains (--blacklist),
- // so banks, games and every other site are left untouched. Zapret profiles ignore it. The service writes the list
+ // so banks, games and every other site are left untouched. The service writes the list
  // into the install folder, which only admins can change. Off when missing.
  static class SiteList {
   const string SettingsKey=@"SOFTWARE\GoodbyeDPITray";
@@ -171,7 +171,7 @@ namespace GoodbyeTray {
    get { try { using(var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(SettingsKey)) return key!=null && Convert.ToInt32(key.GetValue("SitesOnly",0))!=0; } catch(Exception) { return false; } }
    set { using(var key=Microsoft.Win32.Registry.LocalMachine.CreateSubKey(SettingsKey)) key.SetValue("SitesOnly",value?1:0,Microsoft.Win32.RegistryValueKind.DWord); }
   }
-  internal static bool Uses(int profile) { return profile>=0 && profile<Program.ZapretStart; }
+  internal static bool Uses(int profile) { return profile>=0 && profile<Program.Args.Length; }
   // Sites the user added. Kept in HKLM, which only the service and admins can write; users change it through a fixed
   // service request, and every entry is checked again when it is read.
   internal const int MaxCustom=50;
@@ -357,7 +357,7 @@ namespace GoodbyeTray {
     last=""; output="";
     EngineConsole.Write(EngineConsole.Encode(profile,"starting",0,""));
     session=new NativeConsoleSession(); session.Start(Program.EngineFor(profile),SiteList.EngineArgs(profile,DnsChoice.EngineArgs(profile)));
-    if(session.Child.WaitForExit(profile>=Program.ZapretStart?2000:800)) throw new InvalidOperationException(L.T("GoodbyeDPI başlatılamadı: ").Replace("GoodbyeDPI",Program.MotorName(profile))+session.Read());
+    if(session.Child.WaitForExit(800)) throw new InvalidOperationException(L.T("GoodbyeDPI başlatılamadı: ").Replace("GoodbyeDPI",Program.MotorName(profile))+session.Read());
     NativeConsoleSession.FlushDns();
     Capture(); capture=new System.Threading.Timer(delegate { Tick(); },null,500,500);
     QuicBlock.Apply();

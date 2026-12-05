@@ -153,8 +153,17 @@ namespace GoodbyeTray {
    if(dot>0) using(var brush=new SolidBrush(shown)) g.FillEllipse(brush,x+1,(Height-dot)/2+lift,dot,dot);
    var bounds=new Rectangle(x+(dot>0?dot+7:0),lift,Math.Max(1,Width-x-(dot>0?dot+7:0)),Height);
    var align=TextAlign; var vertical=align==ContentAlignment.TopLeft || align==ContentAlignment.TopCenter || align==ContentAlignment.TopRight?TextFormatFlags.Top:align==ContentAlignment.BottomLeft || align==ContentAlignment.BottomCenter || align==ContentAlignment.BottomRight?TextFormatFlags.Bottom:TextFormatFlags.VerticalCenter;
+   if(Wrap) {
+    // A line too long for its width breaks onto a second one; the block stays centered on the label's height.
+    var flags=TextFormatFlags.Left|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix;
+    int height=Math.Min(Height,TextRenderer.MeasureText(g,Text,Font,new Size(bounds.Width,Int32.MaxValue),flags).Height);
+    TextRenderer.DrawText(g,Text,Font,new Rectangle(bounds.X,(Height-height)/2+lift,bounds.Width,height),shown,flags|TextFormatFlags.Top|TextFormatFlags.EndEllipsis);
+    return;
+   }
    TextRenderer.DrawText(g,Text,Font,bounds,shown,TextFormatFlags.Left|vertical|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
   }
+  // Lets a long text take a second line instead of being cut short.
+  internal bool Wrap;
  }
  // Standard square checkboxes, colored by the app rather than Windows' accent.
  // The settings check box in the app's style: a rounded square that fills with the accent color, a tick that draws

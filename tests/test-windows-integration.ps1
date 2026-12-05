@@ -19,7 +19,7 @@ foreach($task in $list.JumpItems) {
  if(-not $commands.GetMethod('IsValid',$static).Invoke($null,[object[]]@([string]$command))) { throw "İşlemsiz Jump List girdisi: $command" }
 }
 $version=[Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $root 'dist\GoodbyeDPI-Installer.exe'))
-if($version.CompanyName -ne 'Furkan' -or $version.FileVersion -ne '1.11.1.0') { throw 'EXE metadatası yanlış' }
+if($version.CompanyName -ne 'Furkan' -or $version.FileVersion -ne '1.11.2.0') { throw 'EXE metadatası yanlış' }
 $type=$assembly.GetType('GoodbyeTray.MainForm')
 $form=[Activator]::CreateInstance($type,[object[]]@($false))
 try {
@@ -111,13 +111,13 @@ try {
  $about=$type.GetMethod('CreateAboutDialog',$instance).Invoke($trayForm,$null)
  try {
   if(-not ($about.Controls | Where-Object { $_ -is [Windows.Forms.CheckBox] -and $_.Text -like '*sürüm*' })) { throw 'Hakkında penceresinde güncelleme seçeneği yok' }
-  if(-not ($about.Controls | Where-Object { $_.Text -eq 'Yeni sürüm geldi: 99.0' }) -or -not ($about.Controls | Where-Object { $_ -is [Windows.Forms.LinkLabel] -and $_.Text -eq 'Neler değişti?' })) { throw 'Hakkında penceresi yeni sürümü göstermiyor' }
+  if(-not ($about.Controls | Where-Object { $_.Text -eq 'Yeni sürüm var: 99.0' }) -or -not ($about.Controls | Where-Object { $_ -is [Windows.Forms.LinkLabel] -and $_.Text -eq 'Neler değişti?' })) { throw 'Hakkında penceresi yeni sürümü göstermiyor' }
   $icon=$about.Controls | Where-Object { $_.GetType().Name -eq 'UpdateStatusIcon' }; $iconState=$icon.GetType().GetProperty('State',$instance)
   if(-not ($about.Controls | Where-Object { $_ -is [Windows.Forms.LinkLabel] -and $_.Text -eq 'Yeni sürümü indir' })) { throw 'Direct update download entry missing' }
   if([string]$iconState.GetValue($icon) -ne 'Available') { throw 'Durum simgesi yanlış' }
   # The window follows later changes too: a finished check that finds nothing shows "current".
   $type.GetMethod('SetUpdateState',$instance).Invoke($trayForm,[object[]]@([Enum]::Parse($assembly.GetType('GoodbyeTray.UpdateState'),'Current'))) | Out-Null
-  if(-not ($about.Controls | Where-Object { $_.Text -eq 'Tertemiz! En güncel sürümdesin.' }) -or -not ($about.Controls | Where-Object { $_.Text -eq 'Güncellemelere bak' }) -or [string]$iconState.GetValue($icon) -ne 'Current') { throw 'Hakkında penceresi güncel durumu göstermiyor' }
+  if(-not ($about.Controls | Where-Object { $_.Text -eq 'En güncel sürümü kullanıyorsun.' }) -or -not ($about.Controls | Where-Object { $_.Text -eq 'Şimdi kontrol et' }) -or [string]$iconState.GetValue($icon) -ne 'Current') { throw 'Hakkında penceresi güncel durumu göstermiyor' }
  } finally { $about.Dispose() }
  if($type.GetField('UpdateStateChanged',$instance).GetValue($trayForm) -ne $null) { throw 'Kapanan Hakkında penceresi dinlemeye devam ediyor' }
 } finally { $type.GetField('quitting',$instance).SetValue($trayForm,$true); $trayForm.Dispose() }
@@ -161,7 +161,7 @@ $translate=$lang.GetMethod('T',$static)
 $language=$lang.GetProperty('Current',$static)
 foreach($code in 'tr','kanka') {
  $language.SetValue($null,$code)
- if($language.GetValue($null) -ne 'tr' -or $translate.Invoke($null,[object[]]@('Profil uygulandı.')) -ne 'Tamamdır! Yeni profil devrede.') { throw 'Varsayilan Turkce veya eski dil tercihi uyumsuz' }
+ if($language.GetValue($null) -ne 'tr' -or $translate.Invoke($null,[object[]]@('Profil uygulandı.')) -ne 'Yeni profil devrede.') { throw 'Varsayilan Turkce veya eski dil tercihi uyumsuz' }
 }
 foreach($key in $lang.GetProperty('TurkishKeys',$static).GetValue($null)) {
  $copy=$translate.Invoke($null,[object[]]@($key))
@@ -169,7 +169,7 @@ foreach($key in $lang.GetProperty('TurkishKeys',$static).GetValue($null)) {
 }
 foreach($code in 'en','ru') {
  $language.SetValue($null,$code)
- if($translate.Invoke($null,[object[]]@('Profil uygulandı.')) -eq 'Tamamdır! Yeni profil devrede.') { throw 'Turkce metin baska dile sizdi' }
+ if($translate.Invoke($null,[object[]]@('Profil uygulandı.')) -eq 'Yeni profil devrede.') { throw 'Turkce metin baska dile sizdi' }
 }
 $language.SetValue($null,'tr')
 foreach($code in 'tr','en','ru') { $flag=$lang.GetMethod('Flag',$static).Invoke($null,[object[]]@($code)); if($flag.Width -ne 20) { throw 'Bayrak cizilemedi' }; $flag.Dispose() }

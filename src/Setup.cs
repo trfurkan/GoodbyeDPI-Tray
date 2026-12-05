@@ -25,8 +25,8 @@ namespace GoodbyeTray {
    if(!reportProgress) return;
    try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"progress.txt"),percent+"\n"+message); } catch(IOException) { } catch(UnauthorizedAccessException) { }
   }
-  internal static readonly string[] AllFiles={"zapret2/SOURCE.txt","GoodbyeDPI.Tray.exe","GoodbyeDPI.Tray.exe.config","x86/goodbyedpi.exe","x86/WinDivert.dll","x86/WinDivert32.sys","x86/WinDivert64.sys","x86_64/goodbyedpi.exe","x86_64/WinDivert.dll","x86_64/WinDivert64.sys","licenses/LICENSE-getline.txt","licenses/LICENSE-goodbyedpi.txt","licenses/LICENSE-uthash.txt","licenses/LICENSE-windivert.txt","licenses/LICENSE-goodbyedpi-tray.txt","licenses/NOTICE-goodbyedpi-tray.txt","licenses/THIRD_PARTY_NOTICES.md","zapret2/licenses/CYGWIN_LICENSE.txt","zapret2/licenses/GPL-3.0.txt","zapret2/licenses/LGPL-3.0.txt","zapret2/licenses/LICENSE-windivert.txt","zapret2/licenses/LICENSE-zapret2.txt","zapret2/x86/cygwin1.dll","zapret2/x86/WinDivert.dll","zapret2/x86/WinDivert32.sys","zapret2/x86/winws2.exe","zapret2/x86/zapret-antidpi.lua","zapret2/x86/zapret-lib.lua","zapret2/x86_64/cygwin1.dll","zapret2/x86_64/WinDivert.dll","zapret2/x86_64/WinDivert64.sys","zapret2/x86_64/winws2.exe","zapret2/x86_64/zapret-antidpi.lua","zapret2/x86_64/zapret-lib.lua"};
-  internal static readonly string[] Files=Array.FindAll(AllFiles,delegate(string file) { return Program.ZapretEnabled || !file.StartsWith("zapret2/",StringComparison.Ordinal); });
+  internal static readonly string[] AllFiles={"GoodbyeDPI.Tray.exe","GoodbyeDPI.Tray.exe.config","x86/goodbyedpi.exe","x86/WinDivert.dll","x86/WinDivert32.sys","x86/WinDivert64.sys","x86_64/goodbyedpi.exe","x86_64/WinDivert.dll","x86_64/WinDivert64.sys","licenses/LICENSE-getline.txt","licenses/LICENSE-goodbyedpi.txt","licenses/LICENSE-uthash.txt","licenses/LICENSE-windivert.txt","licenses/LICENSE-goodbyedpi-tray.txt","licenses/NOTICE-goodbyedpi-tray.txt","licenses/THIRD_PARTY_NOTICES.md"};
+  internal static readonly string[] Files=AllFiles;
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool MoveFileEx(string existing,string destination,int flags);
   static string App { get { return Path.Combine(Program.InstallDir,"GoodbyeDPI.Tray.exe"); } }
   internal static string Target(string relative) {
@@ -209,7 +209,7 @@ namespace GoodbyeTray {
    int removed=0;
    foreach(string file in Files) { DeleteOrSchedule(Target(file)); Report(35+45*(++removed)/Files.Length,L.T("Uygulama dosyaları kaldırılıyor…")); }
    DeleteOrSchedule(Target("uninstall.ps1")); DeleteOrSchedule(Target("engine-console.txt")); DeleteOrSchedule(Target("engine-console.log")); DeleteOrSchedule(Target("engine-request-error.log")); DeleteOrSchedule(Target(SiteList.FileName)); DeleteOrSchedule(Target(SetupName)); DeleteOrSchedule(Target(LegacySetupName)); DeleteOrSchedule(Target(UninstallShortcut));
-   foreach(string folder in new[]{"x86","x86_64","licenses","zapret2/x86","zapret2/x86_64","zapret2/licenses","zapret2"}) { string path=Target(folder); if(Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length==0) Directory.Delete(path); }
+   foreach(string folder in new[]{"x86","x86_64","licenses"}) { string path=Target(folder); if(Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length==0) Directory.Delete(path); }
    Registry.LocalMachine.DeleteSubKeyTree(UninstallKey,false);
    // Never recursively delete an installation directory: preserve unknown user files.
    if(Directory.Exists(Program.InstallDir) && Directory.GetFileSystemEntries(Program.InstallDir).Length==0) Directory.Delete(Program.InstallDir);
