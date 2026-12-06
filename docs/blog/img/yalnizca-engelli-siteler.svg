@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c2551d"/><stop offset="1" stop-color="#7a2a0a"/></linearGradient>
+<pattern id="d" width="36" height="36" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2" fill="#fff" fill-opacity=".09"/></pattern>
+</defs>
+<rect width="1200" height="630" fill="url(#g)"/>
+<rect width="1200" height="630" fill="url(#d)"/>
+<circle cx="1040" cy="90" r="220" fill="#fff" fill-opacity=".05"/>
+<circle cx="140" cy="600" r="180" fill="#fff" fill-opacity=".05"/>
+<g fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+
+<path d="M170 250 370 150l200 100Z" fill="#fff" fill-opacity=".14"/>
+<path d="M210 280v150M290 280v150M370 280v150M450 280v150M530 280v150"/>
+<path d="M170 465h400"/>
+<rect x="690" y="160" width="340" height="320" rx="18" fill="#fff" fill-opacity=".14"/>
+<path d="M740 230l20 20 35-38M740 320l20 20 35-38M740 410l20 20 35-38"/>
+<path d="M830 236h150M830 326h120M830 416h140" stroke-opacity=".6" stroke-width="10"/>
+
+</g>
+</svg>

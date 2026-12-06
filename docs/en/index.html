@@ -123,7 +123,7 @@
 <link rel="alternate" hreflang="ru" href="https://trfurkan.github.io/GoodbyeDPI-Tray/ru/">
 <link rel="alternate" hreflang="x-default" href="https://trfurkan.github.io/GoodbyeDPI-Tray/en/">
 <link rel="preload" href="../fonts/Manrope-Variable.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="../site.css?v=14">
+<link rel="stylesheet" href="../site.css?v=15">
 <script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script><link rel="stylesheet" href="../motion.css?v=4">
 </head>
 <body>
@@ -157,7 +157,7 @@
   <div class="hero">
    <a class="eyebrow" data-latest href="https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest"><b data-version>v1.10.0</b>What's new in the latest version?</a>
    <h1><span>Your chat, your game, your story —</span> <span>don't leave it unfinished.</span></h1>
-   <p class="lead">Try reaching Discord, Roblox, Wattpad and blocked sites without a VPN. Connect over your own internet connection instead of routing your traffic through a distant VPN server.</p>
+   <p class="lead">Enjoy Discord, Roblox, Wattpad and blocked sites without a VPN. Connect over your own internet connection instead of routing your traffic through a distant VPN server.</p>
    <div class="actions">
     <a class="btn primary" data-installer href="https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM11.5 4.4L21 3v8.5h-9.5zM3 12.5h7.5v7l-7.5-1zM11.5 12.5H21V21l-9.5-1.4z"/></svg>Free download · Windows</a>
     <a class="btn" href="https://github.com/trfurkan/GoodbyeDPI-Tray">View on GitHub</a>
@@ -184,19 +184,18 @@
 
   <section id="features" aria-labelledby="features-title">
    <p class="feature-eyebrow">YOU'RE IN CONTROL</p>
-   <h2 id="features-title">Less hassle. More control.</h2>
-   <p class="section-lead">Find your profile, pick your DNS, decide where it works. Open the cards when you're curious about the details; in everyday use, carry on with one click.</p>
-   <div class="feature-route" aria-label="Explore the features"><a href="#dns-karti">01 · Pick your DNS</a><a href="#site-karti">02 · Choose your sites</a><a href="#profil-karti">03 · Find your profile</a></div>
+   <h2 id="features-title">Your connection, your settings.</h2>
+   <p class="section-lead">You choose which DNS to use, where GoodbyeDPI works and which profile suits you. The defaults are enough for most people; when you're curious, open any card to see what's behind it.</p>
    <div class="feature-primary">
-    <div class="card feature-card feature-dns"><h3>DNS is your choice</h3><p>AdGuard, Quad9, OpenDNS, CleanBrowsing or Yandex. Pick the DNS you prefer right in the app.</p><details class="feature-details"><summary>How does it work?</summary><p>Unfiltered AdGuard comes preselected. Your DNS choice only applies to profiles that use DNS redirection.</p></details></div>
-    <div class="card feature-card feature-ads"><h3>Fewer ads</h3><p>See fewer ads with AdGuard's ad-filtering DNS option.</p><details class="feature-details"><summary>How does it work?</summary><p>Choose “AdGuard · ad-free” from the DNS list. Filtering through DNS does not block every ad and only works with profiles that redirect DNS.</p></details></div>
-    <div class="card feature-card feature-sites"><h3>You decide where it works</h3><p>Discord, Roblox and Wattpad come ready. Add the addresses you need and decide which sites GoodbyeDPI works on.</p><details class="feature-details"><summary>How does it work?</summary><p>With list mode on, GoodbyeDPI only steps in for the domains on the list. It does not pick by app name; you can add the domains your apps use. DNS and QUIC settings are not limited by this list.</p></details></div>
+    <div class="card feature-card feature-dns" id="dns-karti"><h3>Pick your own DNS</h3><p>AdGuard, Quad9, OpenDNS, CleanBrowsing or Yandex. Choose from options that block ads or harmful sites and switch with one click.</p><details class="feature-details"><summary>How does it work?</summary><p>Unfiltered AdGuard comes preselected. Your DNS is only used while GoodbyeDPI runs and with profiles that redirect DNS; Windows settings are left untouched. Ad blocking through DNS does not catch every ad.</p></details></div>
+    <div class="card feature-card feature-sites" id="site-karti"><h3>You decide where it works</h3><p>Discord, Roblox and Wattpad come ready. Add your own addresses so GoodbyeDPI steps in only on those sites and leaves the rest alone.</p><details class="feature-details"><summary>How does it work?</summary><p>With “Apply only to listed sites” on, GoodbyeDPI only steps in for the domains on the list. It does not pick by app name; you can add the domains your apps use. DNS and QUIC settings are not limited by this list.</p></details></div>
+    <div class="card feature-card feature-search" id="profil-karti"><h3>Let it find your profile</h3><p>There are seven profiles. Not sure which to pick? Press “Find a working profile” to try them one by one on your connection, then choose the one that works.</p><details class="feature-details"><summary>How does it work?</summary><p>Arx is the recommended profile that works on most connections and comes preselected. The connection may drop briefly during the search; afterwards everything returns to how it was. Results depend on your internet provider.</p></details></div>
    </div>
    <div class="feature-secondary">
-    <div class="card feature-card feature-power"><h3>Manage it in one click</h3><p>Start, stop or take a break. The same actions are in the tray icon too.</p></div>
-    <div class="card feature-card feature-test"><h3>Test your connection</h3><p>See how sites respond and how long connections take, right in the app.</p></div>
-    <div class="card feature-card feature-search"><h3>Find a suitable profile</h3><p>Compare seven profiles and find the one that works on your connection.</p></div>
-    <div class="card feature-card feature-startup"><h3>Start with Windows</h3><p>Turn on automatic start; GoodbyeDPI starts when your computer does.</p></div>
+    <div class="card feature-card feature-power"><h3>Manage it in one click</h3><p>Start or stop. The same actions are one click away in the icon next to the clock.</p></div>
+    <div class="card feature-card feature-pause"><h3>Take a break</h3><p>Pause GoodbyeDPI for 5 or 15 minutes; it carries on by itself when time is up.</p></div>
+    <div class="card feature-card feature-test"><h3>Test your connection</h3><p>Run a quick or detailed test to see whether sites open and how fast they respond.</p></div>
+    <div class="card feature-card feature-quic"><h3>Works in browsers too</h3><p>Blocks QUIC in browsers so sites that open in apps open in your browser as well.</p></div>
    </div>
   </section>
 
