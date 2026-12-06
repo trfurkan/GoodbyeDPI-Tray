@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a66ff"/><stop offset="1" stop-color="#0c2c8f"/></linearGradient>
+<pattern id="d" width="36" height="36" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2" fill="#fff" fill-opacity=".09"/></pattern>
+</defs>
+<rect width="1200" height="630" fill="url(#g)"/>
+<rect width="1200" height="630" fill="url(#d)"/>
+<circle cx="1040" cy="90" r="220" fill="#fff" fill-opacity=".05"/>
+<circle cx="140" cy="600" r="180" fill="#fff" fill-opacity=".05"/>
+<g fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+
+<rect x="110" y="215" width="230" height="150" rx="14" fill="#fff" fill-opacity=".14"/>
+<path d="M80 395h290"/>
+<rect x="470" y="255" width="54" height="54" rx="8" fill="#fff" fill-opacity=".14"/>
+<rect x="540" y="255" width="54" height="54" rx="8" fill="#fff" fill-opacity=".14"/>
+<path d="M395 282h50" stroke-dasharray="2 24"/>
+<path d="M690 170v290" stroke-width="16"/>
+<path d="M650 200h80M650 260h80M650 320h80M650 380h80M650 440h80" stroke-opacity=".55" stroke-width="8"/>
+<path d="M610 282h150" stroke-dasharray="2 24"/>
+<circle cx="920" cy="290" r="125" fill="#fff" fill-opacity=".14"/>
+<path d="M795 290h250M920 165c-50 60-50 190 0 250M920 165c50 60 50 190 0 250"/>
+
+</g>
+</svg>

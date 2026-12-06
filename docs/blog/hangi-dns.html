@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangi DNS sunucusunu seçmeliyim? — GoodbyeDPI Tray</title>
+<meta name="description" content="GoodbyeDPI Tray'deki AdGuard, Quad9, OpenDNS, CleanBrowsing ve Yandex DNS seçenekleri ne işe yarar? Hangisini seçmen gerektiğini anlatıyoruz.">
+<link rel="canonical" href="https://trfurkan.github.io/GoodbyeDPI-Tray/blog/hangi-dns.html">
+<link rel="icon" href="../favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" href="../favicon-96.png" sizes="96x96">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg?v=2" sizes="any">
+<meta name="theme-color" content="#141413">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:site_name" content="GoodbyeDPI Tray">
+<meta property="og:title" content="Hangi DNS sunucusunu seçmeliyim?">
+<meta property="og:description" content="GoodbyeDPI Tray’deki DNS seçeneklerinin farkı ve hangisinin sana uygun olduğu.">
+<meta property="og:url" content="https://trfurkan.github.io/GoodbyeDPI-Tray/blog/hangi-dns.html">
+<meta property="og:image" content="https://trfurkan.github.io/GoodbyeDPI-Tray/images/main-dark.png">
+<meta property="article:published_time" content="2026-12-06">
+<link rel="preload" href="../fonts/Manrope-Variable.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="../site.css?v=15">
+<link rel="stylesheet" href="blog.css?v=2">
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","headline":"Hangi DNS sunucusunu seçmeliyim?","datePublished":"2026-12-06","inLanguage":"tr","author":{"@type":"Person","name":"trfurkan","url":"https://github.com/trfurkan"},"mainEntityOfPage":"https://trfurkan.github.io/GoodbyeDPI-Tray/blog/hangi-dns.html"}
+</script>
+</head>
+<body>
+<div class="wrap">
+ <header class="top">
+  <a class="brand" href="../"><img src="../favicon.svg?v=2" alt="" width="34" height="34"><span>GoodbyeDPI Tray</span></a>
+  <nav aria-label="Site">
+   <a href="../#ozellikler">Özellikler</a>
+   <a href="../#kurulum">Kurulum</a>
+   <a href="../#sss">Sık sorulanlar</a>
+   <a href="./" aria-current="page">Blog</a>
+  </nav>
+  <div class="controls">
+   <a class="btn primary bar-download" data-installer href="https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest">İndir</a>
+   <button class="theme-toggle" type="button" aria-label="Aydınlık / karanlık tema" title="Aydınlık / karanlık tema">
+    <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+   </button>
+  </div>
+ </header>
+ <main>
+  <article class="article">
+   <a class="back" href="./">← Tüm yazılar</a>
+   <div class="post-meta"><span class="post-tag">Rehber</span><time datetime="2026-12-06">6 Aralık 2026</time><span>3 dk okuma</span></div>
+   <h1>Hangi DNS sunucusunu seçmeliyim?</h1>
+   <p class="summary">Bağlantı kartında bir DNS sunucusu seçebiliyorsun. Seçenekler arasındaki fark çoğunlukla hız değil, neyi engelledikleri. Bu yazıda her birinin ne işe yaradığını anlatıyoruz.</p>
+   <img class="cover" src="img/hangi-dns.svg" alt="" width="1200" height="630">
+
+   <h2>DNS ne işe yarıyor?</h2>
+   <p>Bir siteye girdiğinde bilgisayarın önce o sitenin adresini sorar; bu soruya DNS denir. İnternet sağlayıcıları bazı siteleri bu aşamada yanlış adres vererek engeller. GoodbyeDPI Tray, DNS kullanan bir profil seçiliyken bu soruları seçtiğin DNS sunucusuna yönlendirir; böylece doğru adres alınır.</p>
+   <div class="callout"><strong>Windows ayarlarına dokunulmaz.</strong> Yönlendirme yalnızca GoodbyeDPI çalışırken yapılır. GoodbyeDPI’ı durdurduğunda bilgisayarın kendi DNS ayarı aynen geri gelir.</div>
+
+   <h2>Seçenekler</h2>
+   <table>
+    <thead><tr><th>DNS</th><th>Ne yapar?</th></tr></thead>
+    <tbody>
+     <tr><td><strong>AdGuard · filtresiz</strong></td><td>Hiçbir şeyi engellemez. Varsayılan ve önerilen seçenek.</td></tr>
+     <tr><td><strong>AdGuard · reklamsız</strong></td><td>Reklamları ve izleyicileri engeller. Bütün reklamları değil, DNS üzerinden engellenebilenleri kaldırır.</td></tr>
+     <tr><td><strong>Quad9 · güvenli</strong></td><td>Bilinen zararlı siteleri engeller.</td></tr>
+     <tr><td><strong>OpenDNS</strong></td><td>Kimlik avı (oltalama) sitelerine karşı korur.</td></tr>
+     <tr><td><strong>CleanBrowsing · güvenli</strong></td><td>Zararlı ve kimlik avı sitelerini engeller.</td></tr>
+     <tr><td><strong>Yandex</strong></td><td>Hızlıdır, ama Roblox’un görselleri açılmayabilir.</td></tr>
+    </tbody>
+   </table>
+
+   <h2>Hangisini seçmeliyim?</h2>
+   <ul>
+    <li><strong>Emin değilsen:</strong> AdGuard · filtresiz. Hiçbir siteye karışmaz, en az sorun çıkaran seçenek.</li>
+    <li><strong>Reklamlardan sıkıldıysan:</strong> AdGuard · reklamsız.</li>
+    <li><strong>Ek koruma istiyorsan:</strong> Quad9 ya da CleanBrowsing. Zararlı bir siteye yanlışlıkla girmeni engeller.</li>
+   </ul>
+   <p>Filtreli bir DNS bazen zararsız bir siteyi de engelleyebilir. Bir site açılmıyorsa filtresiz seçeneğe geçip yeniden dene.</p>
+
+   <h2>DNS listesi neden soluk görünüyor?</h2>
+   <p>“DNS’siz” bir profil seçiliyse DNS listesi pasifleşir. Bu profiller DNS’e dokunmadığı için seçimin kullanılmaz ama silinmez de. Bir “DNS ile” profiline geçtiğinde kaldığın seçim geri gelir.</p>
+
+   <div class="end-cta">
+    <p>Takıldığın bir yer olursa uygulamadaki <strong>Sorun bildir</strong> düğmesiyle bize yazabilirsin.</p>
+    <a class="btn primary" data-installer href="https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest">GoodbyeDPI Tray’i indir</a>
+   </div>
+  </article>
+ </main>
+ <footer>
+  <p>Motor: <a href="https://github.com/ValdikSS/GoodbyeDPI">GoodbyeDPI</a> (ValdikSS) · Türkiye profilleri: <a href="https://github.com/cagritaskn/GoodbyeDPI-Turkey">GoodbyeDPI-Turkey</a> (cagritaskn)</p>
+  <p><a href="https://github.com/trfurkan/GoodbyeDPI-Tray/blob/main/LICENSE">Apache 2.0 lisansı</a> · <a href="https://github.com/trfurkan/GoodbyeDPI-Tray/blob/main/THIRD_PARTY_NOTICES.md">Üçüncü taraf bildirimleri</a></p>
+ </footer>
+</div>
+<script src="../site.js?v=12"></script>
+</body>
+</html>
