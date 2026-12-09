@@ -191,6 +191,14 @@ namespace GoodbyeTray {
    set { using(var key=Microsoft.Win32.Registry.LocalMachine.CreateSubKey(SettingsKey)) key.SetValue("SitesOnly",value?1:0,Microsoft.Win32.RegistryValueKind.DWord); }
   }
   internal static bool Uses(int profile) { return profile>=0 && profile<Program.Args.Length; }
+  // Blocked sites only is the recommended choice. The first install, and the first update to a build that knows this,
+  // switch to it once; the mark keeps a later "every site" choice from being undone by the next update.
+  internal static void DefaultToBlocked() {
+   using(var key=Microsoft.Win32.Registry.LocalMachine.CreateSubKey(SettingsKey)) {
+    if(key.GetValue("SitesDefaultApplied")!=null) return;
+    key.SetValue("SitesOnly",1,Microsoft.Win32.RegistryValueKind.DWord); key.SetValue("SitesDefaultApplied",1,Microsoft.Win32.RegistryValueKind.DWord);
+   }
+  }
   // Sites the user added. Kept in HKLM, which only the service and admins can write; users change it through a fixed
   // service request, and every entry is checked again when it is read.
   internal const int MaxCustom=50;

@@ -152,6 +152,7 @@ namespace GoodbyeTray {
     RemoveLegacy();
     Report(80,L.T("Windows kaydı oluşturuluyor…")); RegisterUninstaller();
     Report(88,L.T("GoodbyeDPI hizmeti hazırlanıyor…"));
+    SiteList.DefaultToBlocked();
     if(existing) {
      Program.Configure(previousProfile);
      if(foreign) { Program.Sc("config GoodbyeDPI DisplayName= \"GoodbyeDPI Tray Engine\""); Program.Sc("description GoodbyeDPI \"GoodbyeDPI Tray tarafından yönetilen Türkiye profili\""); }

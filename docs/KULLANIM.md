@@ -151,6 +151,7 @@ Uygulama günlüğü: `%LOCALAPPDATA%\GoodbyeDPI Tray\Logs\application.log`.
   **Ne yapabilirsin?**
   - Engelli siteler için Firefox veya Zen gibi Firefox tabanlı bir tarayıcı kullan.
   - Site açılmazsa sayfayı yenile; bir sonraki bağlantıda site adı ilk parçaya düşebilir.
+  - Uygulamada farklı bir profil seç; profiller bu sorundan farklı ölçüde etkilenir ve profil değiştirmek sorunu çözebilir.
 
 ## 11. Kaldırma ve sınırlar
 
