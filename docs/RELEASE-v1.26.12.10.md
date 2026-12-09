@@ -1,6 +1,6 @@
 **Yenilikler**
 
-- **Yeni seçim: "Engelli siteler (önerilen)" ya da "Tüm siteler".** GoodbyeDPI'ın nerede çalışacağı artık ana ekrandan tek dokunuşla seçiliyor. Önerilen seçimde diğer siteler yavaşlamıyor; e-Devlet ve banka siteleri sorunsuz açılıyor.
+- **Yeni seçim: "Engelli siteler (önerilen)" ya da "Tüm siteler".** GoodbyeDPI'ın nerede çalışacağı artık ana ekrandan tek dokunuşla seçiliyor. Önerilen seçimde diğer siteler yavaşlamıyor; devlet ve banka siteleri sorunsuz açılıyor.
 - Yeni site listesi: siteler gruplara ayrıldı, gruplar tek düğmeyle açılıp kapanıyor. Tek kutuyla site aranıyor ya da ekleniyor.
 - Listeye Türkiye'de engelli yeni siteler eklendi.
 

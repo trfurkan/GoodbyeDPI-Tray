@@ -348,7 +348,7 @@ namespace GoodbyeTray {
   }
   protected override void OnMouseMove(MouseEventArgs e) {
    int h=HitTest(e.Location); if(h==hover) return; hover=h; Cursor=h>=0 && Enabled?Cursors.Hand:Cursors.Default; Invalidate();
-   tip.SetToolTip(this,h==0?L.T("Önerilen, çünkü GoodbyeDPI yalnızca engelli sitelere karışır:\n• Diğer siteler yavaşlamaz, hız kaybı olmaz.\n• e-Devlet, devlet ve banka siteleri sorunsuz açılır."):null);
+   tip.SetToolTip(this,h==0?L.T("Önerilen, çünkü GoodbyeDPI yalnızca engelli sitelere karışır:\n• Diğer siteler yavaşlamaz, hız kaybı olmaz.\n• Devlet ve banka siteleri sorunsuz açılır."):null);
   }
   protected override void OnMouseLeave(EventArgs e) { hover=-1; Invalidate(); base.OnMouseLeave(e); }
   protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
