@@ -112,7 +112,14 @@ namespace GoodbyeTray {
      }
      else if(Glyph=="bug") { e.Graphics.DrawEllipse(pen,5,5,8,11); e.Graphics.DrawArc(pen,6,1,6,6,180,180); e.Graphics.DrawLine(pen,9,8,9,16); for(int leg=0;leg<3;leg++) { float ly=7+leg*3.5f; e.Graphics.DrawLine(pen,5,ly,1.5f,ly-1+leg); e.Graphics.DrawLine(pen,13,ly,16.5f,ly-1+leg); } }
      else if(Glyph=="info") { e.Graphics.DrawEllipse(pen,1,1,16,16); e.Graphics.DrawLine(pen,9,8,9,13); using(var dot=new SolidBrush(ink)) e.Graphics.FillEllipse(dot,7.9f,4.2f,2.2f,2.2f); }
-     else if(Glyph=="globe") { e.Graphics.DrawEllipse(pen,1,1,16,16); e.Graphics.DrawEllipse(pen,5.5f,1,7,16); e.Graphics.DrawLine(pen,1,9,17,9); }
+     else if(Glyph=="link") {
+      // Two chain links crossing at 45 degrees: the site list.
+      foreach(var c in new[]{new PointF(5.9f,12.1f),new PointF(12.1f,5.9f)}) {
+       var state=e.Graphics.Save(); e.Graphics.TranslateTransform(c.X,c.Y); e.Graphics.RotateTransform(-45);
+       using(var path=new GraphicsPath()) { float w=12.5f,h=7f; path.AddArc(-w/2,-h/2,h,h,90,180); path.AddArc(w/2-h,-h/2,h,h,270,180); path.CloseFigure(); e.Graphics.DrawPath(pen,path); }
+       e.Graphics.Restore(state);
+      }
+     }     else if(Glyph=="globe") { e.Graphics.DrawEllipse(pen,1,1,16,16); e.Graphics.DrawEllipse(pen,5.5f,1,7,16); e.Graphics.DrawLine(pen,1,9,17,9); }
      else { e.Graphics.DrawLines(pen,new[]{new Point(12,1),new Point(9,4),new Point(12,7),new Point(16,4),new Point(16,9),new Point(12,11),new Point(9,10),new Point(3,17),new Point(0,14),new Point(7,7),new Point(7,3),new Point(12,1)}); }
     }
     e.Graphics.Restore(saved); int gap=Glyph.StartsWith("ch:",StringComparison.Ordinal)?22:26; textBounds=new Rectangle(x+gap,0,Math.Max(1,Width-x-gap-8),Height);
@@ -292,7 +299,7 @@ namespace GoodbyeTray {
   readonly SoftButton restart=new SoftButton(), consoleButton=new SoftButton(), reportButton=new SoftButton();
   // The version is plain text; the About link next to it opens the details and the download.
   readonly Label versionLink=new Label();
-  readonly LinkLabel aboutLink=new LinkLabel();
+  readonly LinkLabel aboutLink=new LinkLabel(); readonly LinkLabel blogLink=new LinkLabel();
   TableLayoutPanel actionRow;
   readonly TitleBar titleBar=new TitleBar();
   readonly CaptionButton minimizeButton=new CaptionButton(CaptionButton.Kind.Minimize), maximizeButton=new CaptionButton(CaptionButton.Kind.Maximize), closeButton=new CaptionButton(CaptionButton.Kind.Close);
@@ -370,7 +377,7 @@ namespace GoodbyeTray {
   readonly TableLayoutPanel dashboard=new BufferedLayout();
   readonly TableLayoutPanel footerPanel=new BufferedLayout();
 
-  TableLayoutPanel startupContent,heroRows;
+  TableLayoutPanel startupContent,heroRows,siteModeRow;
 
   readonly ToolTip tips=new ToolTip { InitialDelay=300 };
   readonly SoftPanel heroCard=new SoftPanel();
@@ -486,7 +493,7 @@ namespace GoodbyeTray {
    var hero=heroCard; hero.Dock=DockStyle.Fill; hero.Margin=new Padding(0,0,0,12); hero.Padding=new Padding(22,12,22,10); layout.Controls.Add(hero,0,1);
    var heroLayout=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,BackColor=Color.Transparent };
    heroRows=heroLayout; heroLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); heroLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,330)); heroLayout.RowStyles.Add(new RowStyle(SizeType.Absolute,56)); heroLayout.RowStyles.Add(new RowStyle(SizeType.Percent,100)); hero.Controls.Add(heroLayout);
-   status.Dock=DockStyle.Fill; status.Font=new Font(Font.FontFamily,15.5f,FontStyle.Bold); status.MarkScale=1.3f; status.TextAlign=ContentAlignment.MiddleLeft; status.Margin=Padding.Empty; heroLayout.Controls.Add(status,0,0);
+   status.Dock=DockStyle.Fill; status.Font=new Font(Font.FontFamily,16.5f,FontStyle.Bold); status.MarkScale=1.3f; status.TextAlign=ContentAlignment.MiddleLeft; status.Margin=Padding.Empty; heroLayout.Controls.Add(status,0,0);
    detail.Dock=DockStyle.Fill; detail.Tag="muted"; detail.AutoEllipsis=true; detail.Font=new Font(Fonts.Ui,9.5f); detail.Margin=new Padding(70,0,0,0); heroLayout.Controls.Add(detail,0,1);
    var actions=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,Margin=Padding.Empty,Padding=new Padding(0,4,0,0),BackColor=Color.Transparent };
    restart.Text=L.T("Yeniden başlat"); restart.Glyph="restart"; restart.Click+=delegate { Execute("restart",0); };
@@ -513,14 +520,16 @@ namespace GoodbyeTray {
    consoleButton.Click+=delegate { ShowDiagnostics(); }; reportButton.Click+=delegate { ShowReport(); };
    layout.Controls.Add(actionRow,0,6);
    // Footer: developer link on the left; the version with its update state and the About link on the right.
-   footerPanel.Dock=DockStyle.Bottom; footerPanel.Height=FooterHeight; footerPanel.Padding=new Padding(0,2,0,0); footerPanel.Font=new Font(Fonts.Ui,9);
+   footerPanel.Dock=DockStyle.Bottom; footerPanel.Height=FooterHeight; footerPanel.Padding=new Padding(0,2,0,0); footerPanel.Font=new Font(Fonts.Ui,9.5f);
    // A hairline above the footer sets it apart from the buttons, with room on both sides of it.
-   footerPanel.Paint+=delegate(object sender,PaintEventArgs e) { using(var pen=new Pen(border)) e.Graphics.DrawLine(pen,4,0,footerPanel.Width-5,0); }; footerPanel.ColumnCount=3; footerPanel.RowCount=1; footerPanel.Margin=Padding.Empty;
-   footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+   footerPanel.Paint+=delegate(object sender,PaintEventArgs e) { using(var pen=new Pen(border)) e.Graphics.DrawLine(pen,4,0,footerPanel.Width-5,0); }; footerPanel.ColumnCount=4; footerPanel.RowCount=1; footerPanel.Margin=Padding.Empty;
+   footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
    footerPanel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    var developer=ProjectLinks.Create(L.T("Geliştirici: trfurkan"),AppInfo.DeveloperUrl,AppPalette.Accent,true); developer.Dock=DockStyle.Fill; footerPanel.Controls.Add(developer,0,0);
    versionLink.AutoSize=true; versionLink.Anchor=AnchorStyles.Right; versionLink.Margin=new Padding(0,0,14,0); versionLink.Tag="muted"; footerPanel.Controls.Add(versionLink,1,0); ShowVersion();
-   aboutLink.Text=L.T("Hakkında"); aboutLink.AutoSize=true; aboutLink.Anchor=AnchorStyles.Right; aboutLink.Margin=Padding.Empty; aboutLink.LinkBehavior=LinkBehavior.HoverUnderline; aboutLink.LinkClicked+=delegate { ShowAbout(); }; footerPanel.Controls.Add(aboutLink,2,0);
+   aboutLink.Text=L.T("Hakkında"); aboutLink.AutoSize=true; aboutLink.Anchor=AnchorStyles.Right; aboutLink.Margin=Padding.Empty; aboutLink.LinkBehavior=LinkBehavior.HoverUnderline; aboutLink.LinkClicked+=delegate { ShowAbout(); }; footerPanel.Controls.Add(aboutLink,3,0);
+   // The website's blog: short guides on how the app works and its settings.
+   blogLink.Text=L.T("Blog"); blogLink.AutoSize=true; blogLink.Anchor=AnchorStyles.Right; blogLink.Margin=new Padding(0,0,14,0); blogLink.LinkBehavior=LinkBehavior.HoverUnderline; blogLink.LinkClicked+=delegate { try { Process.Start(new ProcessStartInfo(BlogUrl) { UseShellExecute=true }); } catch(Exception ex) { ReportError(ex); } }; footerPanel.Controls.Add(blogLink,2,0);
    layout.Controls.Add(footerPanel,0,7);
    if(withTray) {
     commands=new AppCommands();
@@ -557,11 +566,11 @@ namespace GoodbyeTray {
   // A section heading: the title in plain bold, as in the old window.
   static Control SectionTitle(string glyph,string text) {
    var row=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.LeftToRight,WrapContents=false,Margin=Padding.Empty,Padding=Padding.Empty };
-   row.Controls.Add(new Label { Text=text,Font=new Font(Fonts.Ui,11.5f,FontStyle.Bold),AutoSize=true,Margin=new Padding(0,1,0,0) });
+   row.Controls.Add(new Label { Text=text,Font=new Font(Fonts.Semibold,12f),AutoSize=true,Margin=new Padding(0,1,0,0) });
    return row;
   }
-  TableLayoutPanel Section(TableLayoutPanel parent,string glyph,string title,int[] rows) {
-   var box=new SoftPanel { Dock=DockStyle.Fill,Margin=new Padding(0,0,0,12),Padding=new Padding(22,12,22,8) }; parent.Controls.Add(box,0,4);
+  TableLayoutPanel Section(TableLayoutPanel parent,string glyph,string title,int[] rows,int row=4) {
+   var box=new SoftPanel { Dock=DockStyle.Fill,Margin=new Padding(0,0,0,12),Padding=new Padding(22,12,22,8) }; parent.Controls.Add(box,0,row);
    var content=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=1,RowCount=rows.Length,BackColor=Color.Transparent,Margin=Padding.Empty };
    foreach(int height in rows) content.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
    content.Controls.Add(SectionTitle(glyph,title),0,0); box.Controls.Add(content); return content;
@@ -616,7 +625,7 @@ namespace GoodbyeTray {
    var content=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=4,RowCount=2,BackColor=Color.Transparent,Margin=Padding.Empty };
    content.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); content.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); content.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
    content.RowStyles.Add(new RowStyle(SizeType.Absolute,40)); content.RowStyles.Add(new RowStyle(SizeType.Percent,100)); box.Controls.Add(content);
-   var title=new Label { Text=L.T("Erişim"),Font=new Font(Fonts.Ui,11.5f,FontStyle.Bold),AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,0,14,0) }; content.Controls.Add(title,0,0);
+   var title=new Label { Text=L.T("Erişim"),Font=new Font(Fonts.Semibold,12f),AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,0,14,0) }; content.Controls.Add(title,0,0);
    var chips=new FlowLayoutPanel { AutoSize=true,WrapContents=false,Anchor=AnchorStyles.Left,Margin=Padding.Empty,BackColor=Color.Transparent };
    for(int i=0;i<QuickSites.Length;i++) { accessChips[i]=new AccessChip(QuickSites[i],QuickColors[i]) { Font=new Font(Fonts.Ui,9.5f) }; accessChips[i].Size=accessChips[i].GetPreferredSize(Size.Empty); accessChips[i].Margin=new Padding(0,0,6,0); accessChips[i].Cursor=Cursors.Hand; accessChips[i].Click+=delegate { RunAccessCheck(); }; tips.SetToolTip(accessChips[i],L.T("Henüz denenmedi")); chips.Controls.Add(accessChips[i]); }
    content.Controls.Add(chips,1,0); accessChipRow=chips;
@@ -774,20 +783,49 @@ namespace GoodbyeTray {
   TableLayoutPanel choiceRows;
   readonly Label[] settingsInfo=new Label[4];
   readonly LinkLabel findLink=new LinkLabel();
+  // Where GoodbyeDPI works (every site or only the blocked ones), as its own card above Settings. Both share the settings
+  // row, so they slide aside together when the detailed access test opens.
+  readonly SiteModeCard siteMode=new SiteModeCard();
+  readonly SoftButton siteListButton=new SoftButton(), siteHelpButton=new SoftButton();
+  internal const string BlogUrl="https://trfurkan.github.io/GoodbyeDPI-Tray/blog/";
+  internal const string SitesHelpUrl="https://trfurkan.github.io/GoodbyeDPI-Tray/blog/yalnizca-engelli-siteler.html";
+  void BuildSiteMode(TableLayoutPanel stack) {
+   // One row, as thick as the access card: the title, "?" and the pill on the left, the site list button on the right.
+   var box=new SoftPanel { Dock=DockStyle.Fill,Margin=new Padding(0,0,0,12),Padding=new Padding(22,10,12,10) }; stack.Controls.Add(box,0,0);
+   var row=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,BackColor=Color.Transparent,Margin=Padding.Empty,Padding=Padding.Empty };
+   row.ColumnCount=3; row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); row.RowStyles.Add(new RowStyle(SizeType.Percent,100)); box.Controls.Add(row);
+   siteMode.Dock=DockStyle.Fill; siteMode.Margin=new Padding(0,0,12,0); row.Controls.Add(siteMode,0,0);
+   siteListButton.Glyph="link"; siteListButton.Text=L.T("Site listesi"); siteListButton.Size=new Size(140,40); siteListButton.Corner=10; siteListButton.Margin=Padding.Empty; siteListButton.Anchor=AnchorStyles.Right;
+   siteListButton.Click+=delegate { ShowSiteList(); }; tips.SetToolTip(siteListButton,L.T("Hangi sitelere karışıldığını gör ve düzenle")); row.Controls.Add(siteListButton,2,0);
+   // A round "?" next to it, like the refresh button of the access card, opens a page about the choice.
+   siteHelpButton.Glyph="ch:"; siteHelpButton.IconOnly=true; siteHelpButton.Text=L.T("Bu ne işe yarar?"); siteHelpButton.AccessibleName=siteHelpButton.Text; siteHelpButton.Size=new Size(40,40); siteHelpButton.Circle=true; siteHelpButton.Margin=new Padding(0,0,6,0); siteHelpButton.Anchor=AnchorStyles.Right;
+   siteHelpButton.Click+=delegate { try { Process.Start(new ProcessStartInfo(SitesHelpUrl) { UseShellExecute=true }); } catch(Exception ex) { ReportError(ex); } }; tips.SetToolTip(siteHelpButton,siteHelpButton.Text); row.Controls.Add(siteHelpButton,1,0);
+   // The hidden checkbox keeps the setting and sends it to the service, as before; the card shows and changes it.
+   siteMode.Picked+=delegate(bool on) { sitesOnly.Checked=on; };
+   sitesOnly.CheckedChanged+=delegate { siteMode.SitesOnly=sitesOnly.Checked; };
+   sitesOnly.EnabledChanged+=delegate { siteMode.Enabled=sitesOnly.Enabled; };
+  }
+  void PaintSiteMode() {
+   siteMode.Surface=surface; siteMode.Ink=foreground; siteMode.Muted=secondary; siteMode.Edge=border; siteMode.Accent=AppPalette.Accent;
+   siteMode.Invalidate();
+  }
   void BuildSettings(TableLayoutPanel layout) {
+   // The settings row holds two cards: where GoodbyeDPI works on top, the settings under it.
+   var stack=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty,Padding=Padding.Empty,BackColor=Color.Transparent };
+   stack.RowStyles.Add(new RowStyle(SizeType.Absolute,SiteModeHeight)); stack.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   layout.Controls.Add(stack,0,4); siteModeRow=stack; BuildSiteMode(stack);
    // Standard checkboxes with their explanations underneath.
-   var content=Section(layout,"\uE713",L.T("Ayarlar"),new[]{32,0}); startupContent=content; content.RowStyles[1].SizeType=SizeType.Percent; content.RowStyles[1].Height=100;
-   var grid=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Margin=Padding.Empty,BackColor=Color.Transparent };
+   var content=Section(stack,"\uE713",L.T("Ayarlar"),new[]{32,0},1); startupContent=content; content.RowStyles[1].SizeType=SizeType.Percent; content.RowStyles[1].Height=100;
+   var grid=new BufferedLayout { Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Margin=Padding.Empty,BackColor=Color.Transparent };
    grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-   // The first setting needs no explanation, so its row is just the checkbox; the other three share the rest.
-   grid.RowStyles.Add(new RowStyle(SizeType.Absolute,34)); for(int i=1;i<4;i++) grid.RowStyles.Add(new RowStyle(SizeType.Percent,33.3f));
+   // The first setting needs no explanation, so its row is just the checkbox; the other two share the rest.
+   grid.RowStyles.Add(new RowStyle(SizeType.Absolute,34)); for(int i=1;i<3;i++) grid.RowStyles.Add(new RowStyle(SizeType.Percent,50f));
    content.Controls.Add(grid,0,1);
    engineStartup.Text=L.T("Windows açıldığında GoodbyeDPI'ı başlat");
    startup.Text=L.T("Sistem tepsisinde göster");
    quicBlock.Text=L.T("Tarayıcılarda QUIC'i engelle");
    sitesOnly.Text=L.T("Yalnızca engelli sitelere uygula");
-   var sitesLink=new LinkLabel { Text=L.T("Siteler")+" ›",AutoSize=true,LinkBehavior=LinkBehavior.HoverUnderline,Margin=new Padding(0,0,8,0) }; sitesLink.LinkClicked+=delegate { ShowSiteList(); }; tips.SetToolTip(sitesLink,L.T("Siteleri düzenle"));
-   var boxes=new[]{engineStartup,startup,quicBlock,sitesOnly};
+   var boxes=new[]{engineStartup,startup,quicBlock};
    var helpLabels=new[]{new Label(),trayHelp,new Label(),new Label()}; settingsHelp=helpLabels;
    trayHelp.Text=TrayHelp(true);
    helpLabels[2].Text=L.T("Discord gibi siteler tarayıcıda açılmıyorsa açık kalsın. Yalnızca GoodbyeDPI çalışırken etkilidir.");
@@ -802,7 +840,7 @@ namespace GoodbyeTray {
     var info=new Label { Text="\uE946",Font=new Font(SoftButton.IconFamily,10),AutoSize=true,Tag="muted",Cursor=Cursors.Help,Visible=false,Margin=new Padding(6,6,8,0),AccessibleRole=AccessibleRole.HelpBalloon,AccessibleName=helpLabels[i].Text };
     Label shown=helpLabels[i]; info.Click+=delegate { tips.Show(shown.Text,info,0,info.Height+2,6000); }; tips.SetToolTip(info,helpLabels[i].Text); settingsInfo[i]=info;
     var side=new FlowLayoutPanel { AutoSize=true,WrapContents=false,Margin=Padding.Empty,BackColor=Color.Transparent,Anchor=AnchorStyles.Right };
-    side.Controls.Add(info); if(i==3) side.Controls.Add(sitesLink);
+    side.Controls.Add(info);
     row.Controls.Add(side,1,0);
     var help=helpLabels[i]; help.Font=new Font(Fonts.Ui,9.5f); help.Tag="muted"; help.Dock=DockStyle.Fill; help.Margin=new Padding(Math.Max(16,(int)Math.Round(box.Font.Height*0.95))+10,0,0,0);
     row.Controls.Add(help,0,1); row.SetColumnSpan(help,2);
@@ -1061,9 +1099,10 @@ namespace GoodbyeTray {
    using(var dialog=new SiteListForm(dark)) {
     // Previews and tests open the window too; only the real app sends changes to the service.
     if(commands==null) dialog.Edit=delegate(bool adding,string host) { throw new InvalidOperationException(L.T("Önizlemede site listesi değiştirilemez.")); };
+    if(commands==null) dialog.Group=delegate(string id,bool on) { throw new InvalidOperationException(L.T("Önizlemede site listesi değiştirilemez.")); };
     dialog.ShowDialog(this);
    }
-   RefreshState();
+   RefreshState(); PaintSiteMode();
   }
   void ShowReport() { using(var dialog=new ReportForm(dark)) dialog.ShowDialog(this); }
   void ShowAbout() { using(var dialog=CreateAboutDialog()) dialog.ShowDialog(this); }
@@ -1120,7 +1159,7 @@ namespace GoodbyeTray {
   int S(int pixels) { return (int)Math.Round(pixels*ui); }
   internal void ApplyScale(float factor) { if(factor<=0 || Math.Abs(factor-ui)<0.01f) return; float step=factor/ui; ui=factor; Scale(new SizeF(step,step)); }
   // The console and report buttons are 46 px; the rest of their row is the gap before the footer.
-  const int ActionRowHeight=52, SettingsHeight=248, ChoicesHeight=168, FooterHeight=34, HeroHeight=116;
+  const int ActionRowHeight=52, SiteModeHeight=72, SettingsHeight=198+SiteModeHeight, ChoicesHeight=168, FooterHeight=34, HeroHeight=116;
   // The height the full layout needs, title bar included: the window opens at this size when the screen allows.
   // The footer counts at its fixed height: its current height follows the space left, so it cannot size the window.
   int NaturalHeight() { return titleBar.Height+dashboard.Padding.Vertical+S(FooterHeight+HeroHeight+ChoicesHeight+SettingsHeight+72+ActionRowHeight); }
@@ -1172,7 +1211,8 @@ namespace GoodbyeTray {
    heights[3]=choices;
    // Only the settings and access rows move when the detailed test opens; the rest stays put
    // (repainting it every frame is what made the motion stutter), and the detailed list scrolls when it needs more room.
-   heights[4]=blend(S(roomy?SettingsHeight:190),0);
+   heights[4]=blend(S(roomy?SettingsHeight:150+SiteModeHeight),0);
+   if(siteModeRow!=null && siteModeRow.RowStyles[0].Height!=S(SiteModeHeight)) siteModeRow.RowStyles[0].Height=S(SiteModeHeight);
    int opened=Math.Max(S(260),ClientSize.Height-fixedPart+access-titleBar.Height-heights[1]-4);
    heights[5]=blend(access,opened);
    heights[6]=actions;
@@ -1257,9 +1297,9 @@ namespace GoodbyeTray {
    AppPalette.Variant=themeOverride==null?AppPalette.VariantOf(themePreference):"blue"; AppPalette.Dark=dark;
    themeButton.Text=ThemeName(themePreference)+"  ▾"; FitPill(themeButton); tips.SetToolTip(themeButton,L.T("Tema")+": "+ThemeName(themePreference));
    themeButton.SwatchMode=themePreference; themeButton.Invalidate();
-   background=AppPalette.Background(dark); surface=AppPalette.Surface(dark); foreground=AppPalette.Text(dark); secondary=AppPalette.Muted(dark); border=AppPalette.Border(dark);
+   background=AppPalette.Background(dark); surface=AppPalette.Surface(dark); foreground=AppPalette.Text(dark); secondary=Motion.Mix(AppPalette.Muted(dark),foreground,0.2f); border=AppPalette.Border(dark);
    if(SystemInformation.HighContrast) { background=SystemColors.Window; surface=SystemColors.Window; foreground=SystemColors.WindowText; secondary=SystemColors.WindowText; border=SystemColors.WindowText; }
-   PaintThemePicker();
+   PaintThemePicker(); PaintSiteMode();
    BackColor=background; PaintControls(this); ShowVersion(); PaintActionGroup(); WindowsIntegration.ThemeCaption(this,dark,background,foreground);
    if(diagnosticsWindow!=null && !diagnosticsWindow.IsDisposed) { ((EngineConsoleForm)diagnosticsWindow).ApplyPalette(dark); }
    PaintAccessChips(); if(accessFull!=null && !accessFull.IsDisposed) accessFull.ApplyPalette(dark);

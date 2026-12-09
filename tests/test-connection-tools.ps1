@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 # Compile the actual search and service implementations against fake engine dependencies.
 # No Windows service, network request or installed application is changed.
@@ -45,11 +45,11 @@ namespace GoodbyeTray {
   internal static bool Uses(int p) { return p<Program.ProfileCount; }
   internal static string EngineArgs(int p,string args) { return args+(Wanted && Uses(p)?"#sites":""); }
   internal const int MaxCustom=50; internal static string[] Custom=new string[0]; internal static string[] All { get { return Custom; } }
-  internal static string Normalize(string s) { return s; } internal static void Add(string s) {} internal static void Remove(string s) {}
+  internal static string Normalize(string s) { return s; } internal static void Add(string s) {} internal static void Remove(string s) {} internal static bool IsOn(string id) { return true; }
  }
  static class EngineRequest {
   internal const int ProfileBase=128, AutoOn=150, AutoOff=151, QuicOn=152, QuicOff=153, DnsBase=170, SitesOn=157, SitesOff=158, Pause5=160, Pause15=161;
-  internal const string SetStart="start",SetProfile="profile",SetQuic="quic",SetDns="dns",SetSites="sites",AddSite="add-site",RemoveSite="remove-site";
+  internal const string SetStart="start",SetProfile="profile",SetQuic="quic",SetDns="dns",SetSites="sites",AddSite="add-site",RemoveSite="remove-site",GroupOn="group-on",GroupOff="group-off";
   internal static void Apply(string name,string value) { if(name==SetProfile) Program.Selected=Int32.Parse(value); if(name==SetDns) DnsChoice.Selected=Int32.Parse(value); if(name==SetSites) SiteList.Wanted=value=="on"; }
  }
  static class EngineConsole {

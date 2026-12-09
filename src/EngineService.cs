@@ -160,13 +160,32 @@ namespace GoodbyeTray {
   // The arguments the engine runs with; the stored profile arguments keep Yandex so older service paths still match.
   internal static string EngineArgs(int profile) { string args=Program.Args[profile]; return Uses(profile)?args.Substring(0,args.Length-Program.Dns.Length)+Arguments[Selected]:args; }
  }
+ // A group of the ready list (shown under one heading) and a service in it with its host names.
+ sealed class SiteGroup { internal readonly string Id,Title; internal readonly SiteService[] Services; internal SiteGroup(string id,string title,params SiteService[] services) { Id=id; Title=title; Services=services; } }
+ sealed class SiteService { internal readonly string Name; internal readonly string[] Hosts; internal SiteService(string name,params string[] hosts) { Name=name; Hosts=hosts; } }
  // With "only blocked sites" on, GoodbyeDPI applies its tricks only to these hosts and their subdomains (--blacklist),
  // so banks, games and every other site are left untouched. The service writes the list
  // into the install folder, which only admins can change. Off when missing.
  static class SiteList {
   const string SettingsKey=@"SOFTWARE\GoodbyeDPITray";
   internal const string FileName="sites.txt";
-  internal static readonly string[] Hosts={"discord.com","discord.gg","discordapp.com","discordapp.net","discord.media","discordcdn.com","discord.dev","discord.new","discord.gift","discordstatus.com","discord.co","dis.gd","roblox.com","rbxcdn.com","rbx.com","robloxlabs.com","wattpad.com"};
+  // The ready list, by kind of site; each service names the host names it uses. GoodbyeDPI's list covers subdomains
+  // by itself (support.discord.com with discord.com), so only a service's other domains are listed, its image and video
+  // servers above all: without them a page opens with its pictures missing. Only sites confirmed blocked in Turkey
+  // (December 2026: OONI, line tests, court and BTK decisions reported by Bianet and others): working on a site that is
+  // not blocked can break it, as it does government and bank sites. Tor, crypto exchanges, VPN sites and Steam were
+  // left out: recent tests disagree, they are of no use here, or only single pages are blocked.
+  internal static SiteGroup[] Groups { get { return new[]{
+   new SiteGroup("chat",L.T("Sosyal"),
+    new SiteService("Discord","discord.com","discord.gg","discordapp.com","discordapp.net","discord.media","discordcdn.com","discord.dev","discord.new","discord.gift","discordstatus.com","discord.co","dis.gd","discordsays.com"),new SiteService("Wattpad","wattpad.com")),
+   new SiteGroup("games",L.T("Oyun"),new SiteService("Roblox","roblox.com","rbxcdn.com","rbx.com","robloxlabs.com")),
+   new SiteGroup("esim",L.T("eSIM"),new SiteService("Airalo","airalo.com"),new SiteService("Holafly","holafly.com"),new SiteService("Saily","saily.com"),new SiteService("Nomad","getnomad.app")),
+   new SiteGroup("adult",L.T("Belgesel"),
+    new SiteService("Pornhub","pornhub.com","phncdn.com"),new SiteService("XVideos","xvideos.com","xvideos-cdn.com"),new SiteService("XNXX","xnxx.com","xnxx-cdn.com"),new SiteService("xHamster","xhamster.com","xhcdn.com"),
+    new SiteService("RedTube","redtube.com","rdtcdn.com"),new SiteService("YouPorn","youporn.com","ypncdn.com"),new SiteService("OnlyFans","onlyfans.com"),new SiteService("Fansly","fansly.com"))
+  }; } }
+  internal static readonly string[] Hosts=AllHosts();
+  static string[] AllHosts() { var list=new System.Collections.Generic.List<string>(); foreach(var group in Groups) foreach(var service in group.Services) list.AddRange(service.Hosts); return list.ToArray(); }
   internal static bool Wanted {
    get { try { using(var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(SettingsKey)) return key!=null && Convert.ToInt32(key.GetValue("SitesOnly",0))!=0; } catch(Exception) { return false; } }
    set { using(var key=Microsoft.Win32.Registry.LocalMachine.CreateSubKey(SettingsKey)) key.SetValue("SitesOnly",value?1:0,Microsoft.Win32.RegistryValueKind.DWord); }
@@ -186,7 +205,32 @@ namespace GoodbyeTray {
     } catch(Exception) { return new string[0]; }
    }
   }
-  internal static string[] All { get { var list=new System.Collections.Generic.List<string>(Hosts); list.AddRange(Custom); return list.ToArray(); } }
+  // Groups the user turned off: their sites stay out of the list GoodbyeDPI gets. Kept in HKLM like the added sites,
+  // so only the service changes it; unknown ids are ignored when read.
+  internal static string[] Off {
+   get {
+    try {
+     using(var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(SettingsKey)) {
+      var stored=key==null?null:key.GetValue("SitesOff") as string[]; var list=new System.Collections.Generic.List<string>();
+      if(stored!=null) foreach(var group in Groups) if(Array.IndexOf(stored,group.Id)>=0) list.Add(group.Id);
+      return list.ToArray();
+     }
+    } catch(Exception) { return new string[0]; }
+   }
+  }
+  internal static bool IsOn(string id) { return Array.IndexOf(Off,id)<0; }
+  internal static void SetGroup(string id,bool on) {
+   bool known=false; foreach(var group in Groups) if(group.Id==id) known=true;
+   if(!known) throw new ArgumentException(L.T("Bilinmeyen hizmet isteği."));
+   var list=new System.Collections.Generic.List<string>(Off); list.Remove(id); if(!on) list.Add(id);
+   using(var key=Microsoft.Win32.Registry.LocalMachine.CreateSubKey(SettingsKey)) key.SetValue("SitesOff",list.ToArray(),Microsoft.Win32.RegistryValueKind.MultiString);
+  }
+  // What GoodbyeDPI works on: the ready sites of the groups that are on, and the sites the user added.
+  internal static string[] All { get {
+   var off=Off; var list=new System.Collections.Generic.List<string>();
+   foreach(var group in Groups) if(Array.IndexOf(off,group.Id)<0) foreach(var service in group.Services) list.AddRange(service.Hosts);
+   list.AddRange(Custom); return list.ToArray();
+  } }
   // Accepts what people paste ("https://www.site.com/path") and returns the bare host name, or null when it is not one.
   // Only letters, digits, dots and dashes get through, so nothing else can reach the list file or the command line.
   internal static string Normalize(string input) {
@@ -220,7 +264,7 @@ namespace GoodbyeTray {
  // The service applies them itself, so users never get the right to change the service configuration.
  static class EngineRequest {
   internal const int ProfileBase=128, AutoOn=150, AutoOff=151, QuicOn=152, QuicOff=153, DnsBase=170, SitesOn=157, SitesOff=158, Pause5=160, Pause15=161;
-  internal const string SetProfile="--set-profile", SetStart="--set-start", SetQuic="--set-quic", SetDns="--set-dns", SetSites="--set-sites", AddSite="--add-site", RemoveSite="--remove-site";
+  internal const string SetProfile="--set-profile", SetStart="--set-start", SetQuic="--set-quic", SetDns="--set-dns", SetSites="--set-sites", AddSite="--add-site", RemoveSite="--remove-site", GroupOn="--group-on", GroupOff="--group-off";
   // Applies a configuration request as the service. Only these fixed changes are possible.
   internal static void Apply(string name,string value) {
    int profile;
@@ -230,6 +274,7 @@ namespace GoodbyeTray {
    else if(name==SetSites && (value=="on" || value=="off")) SiteList.Wanted=value=="on";
    else if(name==AddSite) SiteList.Add(value);
    else if(name==RemoveSite) SiteList.Remove(value);
+   else if(name==GroupOn || name==GroupOff) SiteList.SetGroup(value,name==GroupOn);
    else if(name==SetDns && Int32.TryParse(value,out profile) && profile>=0 && profile<DnsChoice.Names.Length) DnsChoice.Selected=profile;
    else throw new ArgumentException(L.T("Bilinmeyen hizmet isteği."));
   }
@@ -295,6 +340,26 @@ namespace GoodbyeTray {
     bool wasRunning=service.Status==ServiceControllerStatus.Running;
     if(wasRunning) StopAndWait(service);
     Program.WaitForServiceHostExit(); service.Start(new[]{add?EngineRequest.AddSite:EngineRequest.RemoveSite,host});
+    var deadline=DateTime.UtcNow+Wait;
+    while(!applied() && DateTime.UtcNow<deadline) Thread.Sleep(200);
+    service.WaitForStatus(ServiceControllerStatus.Stopped,Wait);
+    if(wasRunning) Program.Start();
+    if(!applied()) throw new InvalidOperationException(L.T("Site listesi güncellenemedi. Kurulum dosyasıyla uygulamayı güncellemeyi dene."));
+   }
+  }
+  // Turns a group of the ready list on or off, the same way a site is added: the group id travels as a start argument.
+  internal static bool TrySetGroup(string id,bool on) {
+   try { lock(operation) SetGroup(id,on); return true; }
+   catch(InvalidOperationException ex) { var native=ex.InnerException as Win32Exception; if(native!=null && native.NativeErrorCode==5) return false; throw; }
+  }
+  static void SetGroup(string id,bool on) {
+   Func<bool> applied=delegate { return SiteList.IsOn(id)==on; };
+   if(applied()) return;
+   using(var service=new ServiceController(Program.ServiceName)) {
+    WaitUntilStable(service);
+    bool wasRunning=service.Status==ServiceControllerStatus.Running;
+    if(wasRunning) StopAndWait(service);
+    Program.WaitForServiceHostExit(); service.Start(new[]{on?EngineRequest.GroupOn:EngineRequest.GroupOff,id});
     var deadline=DateTime.UtcNow+Wait;
     while(!applied() && DateTime.UtcNow<deadline) Thread.Sleep(200);
     service.WaitForStatus(ServiceControllerStatus.Stopped,Wait);

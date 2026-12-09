@@ -61,6 +61,8 @@ Bu proje, GoodbyeDPI ve GoodbyeDPI-Turkey’den bağımsızdır; bu projelerin r
 
 Bir site açılmıyorsa önce uygulamayı durdurup bağlantıyı karşılaştır. Ardından erişim testini çalıştır ve gerekirse farklı bir profil veya DNS seçeneğini dene. Başarısız test tek başına engel kanıtı değildir; site, DNS veya zaman aşımı kaynaklı olabilir.
 
+Chrome, Edge veya Brave'de engelli siteler ara ara açılmıyorsa bu bilinen bir sorundur; Firefox veya Zen gibi Firefox tabanlı bir tarayıcıda görülmez. Sebebi ve çözüm önerileri [kullanım rehberinin bilinen sorunlar bölümünde](docs/KULLANIM.md#bilinen-sorunlar).
+
 Liste modu açıksa ulaşmaya çalıştığın alan adının listede olduğundan emin ol. Sorun devam ederse [hata bildirimi aç](https://github.com/trfurkan/GoodbyeDPI-Tray/issues/new) ve şunları ekle:
 
 - Uygulama ve Windows sürümü.

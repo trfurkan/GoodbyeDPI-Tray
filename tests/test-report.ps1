@@ -37,13 +37,21 @@ if(-not $refused) { throw 'Hizmet gecersiz siteyi reddetmedi' }
 $form=[Activator]::CreateInstance($asm.GetType('GoodbyeTray.SiteListForm'),$instance,$null,[object[]]@($false),$null)
 try {
  $calls=0; $form.GetType().GetField('Edit',$instance).SetValue($form,[Func[bool,string,bool]]{ param($a,$h) $script:calls++; $true })
- $defaults=$form.GetType().GetField('defaults',$instance).GetValue($form)
- if($defaults.Controls.Count -ne $hosts.Count) { throw 'Hazir siteler listelenmedi' }
+ # The list shows every ready group (with all its sites' host names) and a section for the user's own sites.
+ $view=$form.GetType().GetField('list',$instance).GetValue($form)
+ $sections=$view.GetType().GetField('sections',$instance).GetValue($view)
+ $groups=$sites.GetProperty('Groups',$static).GetValue($null)
+ $listed=@(); foreach($section in $sections) { foreach($item in $section.GetType().GetField('Items',$instance).GetValue($section)) { $t=$item.GetType(); if(-not $t.GetField('Removable',$instance).GetValue($item)) { $listed+=($t.GetField('Tip',$instance).GetValue($item) -split ', ') } } }
+ if($sections.Count -ne $groups.Count+1 -or $listed.Count -ne $hosts.Count) { throw 'Hazir siteler listelenmedi' }
  $form.GetType().GetField('input',$instance).GetValue($form).Text='bad site'
  $form.GetType().GetMethod('Change',$instance).Invoke($form,@($true,'bad site')) | Out-Null
  $msg=$form.GetType().GetField('message',$instance).GetValue($form).Text
  if($calls -ne 0 -or $msg -notlike '*site adresi*') { throw "Gecersiz site hizmete gitti ya da uyari yok: $msg" }
 } finally { $form.Dispose() }
 $main=$asm.GetType('GoodbyeTray.MainForm'); $window=[Activator]::CreateInstance($main,[object[]]@($false))
-try { $box=$main.GetField('sitesOnly',$instance).GetValue($window); if($box.Text -ne 'Seçili sitelerde uygula' -or $box.Parent -eq $null) { throw 'Site ayari arayuzde yok' } } finally { $window.Dispose() }
+try {
+ $box=$main.GetField('sitesOnly',$instance).GetValue($window); $card=$main.GetField('siteMode',$instance).GetValue($window)
+ if($card.Parent -eq $null) { throw 'Site ayari arayuzde yok' }
+ if($card.GetType().GetProperty('SitesOnly',$instance).GetValue($card) -ne $box.Checked) { throw 'Calisma alani secimi ayari gostermiyor' }
+} finally { $window.Dispose() }
 Write-Output 'PASS: Sorun raporu bilgileri, kullanici adi gizleme, GitHub baglantisi; site listesi yalnizca GoodbyeDPI profillerinde ve varsayilan kapali. Ag istegi yapilmadi.'

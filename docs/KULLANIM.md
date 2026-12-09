@@ -142,6 +142,16 @@ Uygulama günlüğü: `%LOCALAPPDATA%\GoodbyeDPI Tray\Logs\application.log`.
 
 [Hata bildirimi açarken](https://github.com/trfurkan/GoodbyeDPI-Tray/issues/new) uygulama sürümünü, Windows sürümünü, profil/DNS seçimini ve sorunu tekrar oluşturma adımlarını paylaş.
 
+### Bilinen sorunlar
+
+- **Chromium tabanlı tarayıcılarda engelli siteler ara ara açılmıyor.** Chrome, Edge, Brave ve Opera'da engelli bir site bir açılıp bir açılmayabilir; sayfayı yenileyince bazen düzelir. Firefox ve Zen gibi Firefox tabanlı tarayıcılarda bu sorun görülmez.
+
+  **Neden oluyor?** Chromium tarayıcılar bağlantı açarken yaklaşık 2 KB'lık büyük bir ilk paket gönderir; bu paket internete iki parça hâlinde çıkar. Tarayıcı paketin içindeki bilgilerin sırasını her bağlantıda karıştırdığı için site adı bazen ikinci parçaya düşer. GoodbyeDPI yalnızca ilk parçayı gizleyebildiğinden, site adı ikinci parçadaysa operatör onu görür ve bağlantıyı keser. Firefox site adını hep paketin başına koyduğu için etkilenmez.
+
+  **Ne yapabilirsin?**
+  - Engelli siteler için Firefox veya Zen gibi Firefox tabanlı bir tarayıcı kullan.
+  - Site açılmazsa sayfayı yenile; bir sonraki bağlantıda site adı ilk parçaya düşebilir.
+
 ## 11. Kaldırma ve sınırlar
 
 **Hakkında → Uygulamayı kaldır** veya **Windows Ayarlar → Uygulamalar** üzerinden kaldırıcıyı aç. Windows’un yönetici izni isteğini onayla ve işlemin tamamlanmasını bekle.

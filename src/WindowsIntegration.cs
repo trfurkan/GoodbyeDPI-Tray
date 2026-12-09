@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
@@ -318,6 +318,73 @@ namespace GoodbyeTray {
     float flag=S(34);
     L.DrawFlag(g,new RectangleF(card.X+(card.Width-flag)/2f,card.Y+S(14),flag,flag),L.Codes[i]);
     TextRenderer.DrawText(g,L.Names[i],name,new Rectangle(card.X,card.Y+S(56),card.Width,S(24)),chosen?Ink:Motion.Mix(Muted,Ink,0.4f),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
+   }
+  }
+ }
+ // Where GoodbyeDPI works, in one row like the access card: the title, then a pill switch. The left half is
+ // the blocked sites only (recommended), the right half every site; the accent knob slides under the chosen half.
+ // The site list button sits next to it in the main window.
+ sealed class SiteModeCard : Control {
+  internal Color Surface=Color.White,Ink=Color.Black,Muted=Color.Gray,Edge=Color.Silver,Accent=Color.RoyalBlue;
+  internal event Action<bool> Picked;
+  bool sitesOnly; int hover=-1; // 0 blocked sites (left), 1 every site (right)
+  readonly Tween slide;
+  readonly ToolTip tip=new ToolTip { InitialDelay=300 };
+  internal bool SitesOnly { get { return sitesOnly; } set { if(value==sitesOnly) return; sitesOnly=value; slide.To(value?1:0,260); Invalidate(); } }
+  public SiteModeCard() {
+   SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.SupportsTransparentBackColor,true);
+   slide=new Tween(this,0); AccessibleRole=AccessibleRole.Grouping; AccessibleName=L.T("Çalışma alanı");
+  }
+  float F { get { return Math.Max(1f,DeviceDpi/96f); } }
+  int S(float px) { return (int)Math.Round(px*F); }
+  internal static Font TitleFont { get { return Fonts.Get(Fonts.Semibold.Name,12f); } }
+  Rectangle Pill(Graphics g) { int x=TextRenderer.MeasureText(g,L.T("Çalışma alanı"),TitleFont,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width+S(18); int w=Math.Max(S(120),Math.Min(S(400),Width-x-1)); return new Rectangle(x,0,w,Height-1); }
+  Rectangle Half(Graphics g,int i) { var pill=Pill(g); int w=pill.Width/2; return new Rectangle(pill.X+i*w,pill.Y,i==0?w:pill.Width-w,pill.Height); }
+  int HitTest(Point p) {
+   using(var g=CreateGraphics()) {
+    for(int i=0;i<2;i++) if(Half(g,i).Contains(p)) return i;
+   }
+   return -1;
+  }
+  protected override void OnMouseMove(MouseEventArgs e) {
+   int h=HitTest(e.Location); if(h==hover) return; hover=h; Cursor=h>=0 && Enabled?Cursors.Hand:Cursors.Default; Invalidate();
+   tip.SetToolTip(this,h==0?L.T("Önerilen, çünkü GoodbyeDPI yalnızca engelli sitelere karışır:\n• Diğer siteler yavaşlamaz, hız kaybı olmaz.\n• e-Devlet, devlet ve banka siteleri sorunsuz açılır."):null);
+  }
+  protected override void OnMouseLeave(EventArgs e) { hover=-1; Invalidate(); base.OnMouseLeave(e); }
+  protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+  protected override void OnMouseUp(MouseEventArgs e) {
+   base.OnMouseUp(e); if(e.Button!=MouseButtons.Left) return;
+   int h=HitTest(e.Location);
+   if(h<0 || !Enabled || (h==0)==sitesOnly) return;
+   SitesOnly=h==0; if(Picked!=null) Picked(sitesOnly);
+  }
+  protected override void Dispose(bool disposing) { if(disposing) tip.Dispose(); base.Dispose(disposing); }
+  protected override void OnPaint(PaintEventArgs e) {
+   var g=e.Graphics; g.Clear(Surface); g.SmoothingMode=SmoothingMode.AntiAlias;
+   TextRenderer.DrawText(g,L.T("Çalışma alanı"),TitleFont,new Rectangle(0,0,Width,Height),Ink,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
+   // The "?" in a small ring next to the title, for a page explaining the choice.
+   // The pill: a soft track and the accent knob, which slides to the chosen half.
+   float on=slide.Value; var pill=Pill(g);
+   using(var path=ThemePicker.Round(pill,pill.Height/2)) using(var brush=new SolidBrush(Motion.Mix(Surface,Ink,0.07f))) g.FillPath(brush,path);
+   int pad=S(3); var left=Half(g,0); var right=Half(g,1);
+   float knobX=left.X+pad+(right.X-left.X)*(1-on), knobW=left.Width-2*pad+(right.Width-left.Width)*(1-on);
+   var knob=new Rectangle((int)Math.Round(knobX),pill.Y+pad,(int)Math.Round(knobW),pill.Height-2*pad);
+   using(var path=ThemePicker.Round(knob,knob.Height/2)) using(var brush=new SolidBrush(Enabled?Accent:Motion.Mix(Surface,Accent,0.45f))) g.FillPath(brush,path);
+   string[] labels={L.T("Engelli siteler"),L.T("Tüm siteler")};
+   var font=Fonts.Get(Fonts.Semibold.Name,10f); var glyphs=Fonts.Get(SoftButton.IconFamily,10.5f); string[] icons={"\uEA18","\uE774"};
+   for(int i=0;i<2;i++) {
+    var half=Half(g,i); float chosen=i==0?on:1-on; bool hot=hover==i && chosen<0.5f && Enabled;
+    // The side not chosen stays faint until the pointer is on it.
+    Color rest=Motion.Mix(Surface,Ink,!Enabled?0.35f:hot?0.85f:0.5f);
+    Color ink=Motion.Mix(rest,AppPalette.AccentInk,chosen);
+    // The left side carries a quiet "(önerilen)" after its name.
+    string extra=i==0?" "+L.T("(önerilen)"):""; var extraFont=Fonts.Get(Fonts.Ui.Name,9f);
+    int textWidth=TextRenderer.MeasureText(g,labels[i],font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width, icon=S(16), gap=S(8);
+    int extraWidth=extra.Length==0?0:TextRenderer.MeasureText(g,extra,extraFont,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width+S(3);
+    int x=half.X+(half.Width-icon-gap-textWidth-extraWidth)/2;
+    if(extraWidth>0) TextRenderer.DrawText(g,extra,extraFont,new Rectangle(x+icon+gap+textWidth+S(3),half.Y,extraWidth,half.Height),Motion.Mix(chosen>0.5f?Accent:Surface,ink,0.8f),TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
+    TextRenderer.DrawText(g,icons[i],glyphs,new Rectangle(x,half.Y,icon,half.Height),ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+    TextRenderer.DrawText(g,labels[i],font,new Rectangle(x+icon+gap,half.Y,textWidth+S(2),half.Height),ink,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
    }
   }
  }
