@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -109,7 +109,11 @@ namespace GoodbyeTray {
   const int KnownIds=12;
   // Built on each read so a language change in place shows the names in the new language.
   internal static string[] Names { get { return new string[]{L.T("Arx · önerilen"), L.T("Nyx · DNS'siz"), L.T("Kitsune · DNS'siz"), L.T("Nyx · DNS ile"), L.T("Kitsune · DNS ile"), L.T("Raijin · DNS ile"), L.T("Raijin · DNS'siz")}; } }
-  internal static readonly string[] Args = {"-5 --set-ttl 5" + Dns, "--set-ttl 3", "-5", "--set-ttl 3" + Dns, "-5" + Dns, "-9" + Dns, "-9"};
+  // The -5 and -9 modesets skip packets over 1200 bytes. Chromium browsers open a connection with a ~2 KB TLS hello (the
+  // post-quantum key share), so its first segment, which carries the site name, goes out at ~1460 bytes untouched and
+  // the site is blocked. A 1600 byte limit covers a full segment. The value needs "=": the option's argument is optional.
+  const string Hello=" --max-payload=1600";
+  internal static readonly string[] Args = {"-5 --set-ttl 5" + Hello + Dns, "--set-ttl 3", "-5" + Hello, "--set-ttl 3" + Dns, "-5" + Hello + Dns, "-9" + Hello + Dns, "-9" + Hello};
   internal static int UpgradeProfile(int profile) { return profile>=0 && profile<Args.Length?profile:0; }
   internal static string MotorName(int profile) { return "GoodbyeDPI"; }
   // GoodbyeDPI profiles are shown in the order worth trying, each with DNS first. The ids themselves never change (see above).

@@ -11,7 +11,8 @@ $names = @('turkey_dnsredir.cmd','turkey_dnsredir_alternative_superonline.cmd','
 for ($i=0; $i -lt $names.Count; $i++) {
  $source = Get-Content -LiteralPath (Join-Path $vendorDir $names[$i]) -Raw
  $expected = [regex]::Match($source,'goodbyedpi\.exe ([^\r\n]+)').Groups[1].Value.Trim()
- if ($expected -ne $arguments[$i]) { throw "Profil uyuşmuyor: $($names[$i])" }
+ # The app lets GoodbyeDPI work on the whole first packet (Chromium's hello is larger than its default limit).
+ if ($expected -ne ($arguments[$i] -replace ' --max-payload=1600','')) { throw "Profil uyuşmuyor: $($names[$i])" }
 }
 foreach ($script in Get-ChildItem -LiteralPath @($PSScriptRoot,(Join-Path $PSScriptRoot 'system'),(Join-Path $root 'scripts')) -Filter '*.ps1') {
  $tokens=$null; $parseErrors=$null
