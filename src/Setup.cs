@@ -25,6 +25,13 @@ namespace GoodbyeTray {
    if(!reportProgress) return;
    try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"progress.txt"),percent+"\n"+message); } catch(IOException) { } catch(UnauthorizedAccessException) { }
   }
+  // Files of the Zapret engine that releases 1.9.0 to 1.11.1 installed under zapret2\, its licenses included. The engine
+  // and its licenses are gone; installing over such a release, or uninstalling, removes them.
+  internal static readonly string[] LegacyFiles={"zapret2/SOURCE.txt","zapret2/licenses/CYGWIN_LICENSE.txt","zapret2/licenses/GPL-3.0.txt","zapret2/licenses/LGPL-3.0.txt","zapret2/licenses/LICENSE-windivert.txt","zapret2/licenses/LICENSE-zapret2.txt","zapret2/x86/cygwin1.dll","zapret2/x86/WinDivert.dll","zapret2/x86/WinDivert32.sys","zapret2/x86/winws2.exe","zapret2/x86/zapret-antidpi.lua","zapret2/x86/zapret-lib.lua","zapret2/x86_64/cygwin1.dll","zapret2/x86_64/WinDivert.dll","zapret2/x86_64/WinDivert64.sys","zapret2/x86_64/winws2.exe","zapret2/x86_64/zapret-antidpi.lua","zapret2/x86_64/zapret-lib.lua"};
+  static void RemoveLegacy() {
+   foreach(string file in LegacyFiles) try { DeleteOrSchedule(Target(file)); } catch(Exception ex) { AppInfo.Log("Eski dosya silinemedi: "+ex.Message); }
+   foreach(string folder in new[]{"zapret2/licenses","zapret2/x86","zapret2/x86_64","zapret2"}) try { string path=Target(folder); if(Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length==0) Directory.Delete(path); } catch(Exception ex) { AppInfo.Log("Eski klasör silinemedi: "+ex.Message); }
+  }
   internal static readonly string[] AllFiles={"GoodbyeDPI.Tray.exe","GoodbyeDPI.Tray.exe.config","x86/goodbyedpi.exe","x86/WinDivert.dll","x86/WinDivert32.sys","x86/WinDivert64.sys","x86_64/goodbyedpi.exe","x86_64/WinDivert.dll","x86_64/WinDivert64.sys","licenses/LICENSE-getline.txt","licenses/LICENSE-goodbyedpi.txt","licenses/LICENSE-uthash.txt","licenses/LICENSE-windivert.txt","licenses/LICENSE-goodbyedpi-tray.txt","licenses/NOTICE-goodbyedpi-tray.txt","licenses/THIRD_PARTY_NOTICES.md"};
   internal static readonly string[] Files=AllFiles;
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool MoveFileEx(string existing,string destination,int flags);
@@ -142,6 +149,7 @@ namespace GoodbyeTray {
     CreateShortcut(Target(UninstallShortcut),App,"--uninstall");
     // Older builds left an installer copy and wrote the console output to engine-console.txt.
     foreach(string old in new[]{SetupName,LegacySetupName,"engine-console.txt"}) try { DeleteOrSchedule(Target(old)); } catch(Exception ex) { AppInfo.Log("Eski dosya silinemedi: "+ex.Message); }
+    RemoveLegacy();
     Report(80,L.T("Windows kaydı oluşturuluyor…")); RegisterUninstaller();
     Report(88,L.T("GoodbyeDPI hizmeti hazırlanıyor…"));
     if(existing) {
@@ -193,6 +201,7 @@ namespace GoodbyeTray {
     if(path.StartsWith(@"\??\")) path=path.Substring(4);
     bool owned=false;
     foreach(string file in Files) if(file.EndsWith(".sys",StringComparison.OrdinalIgnoreCase) && String.Equals(path,Target(file),StringComparison.OrdinalIgnoreCase)) owned=true;
+    foreach(string file in LegacyFiles) if(file.EndsWith(".sys",StringComparison.OrdinalIgnoreCase) && String.Equals(path,Target(file),StringComparison.OrdinalIgnoreCase)) owned=true;
     if(!owned) return;
    }
    try { using(var driver=new System.ServiceProcess.ServiceController("WinDivert")) {
@@ -209,6 +218,7 @@ namespace GoodbyeTray {
    int removed=0;
    foreach(string file in Files) { DeleteOrSchedule(Target(file)); Report(35+45*(++removed)/Files.Length,L.T("Uygulama dosyaları kaldırılıyor…")); }
    DeleteOrSchedule(Target("uninstall.ps1")); DeleteOrSchedule(Target("engine-console.txt")); DeleteOrSchedule(Target("engine-console.log")); DeleteOrSchedule(Target("engine-request-error.log")); DeleteOrSchedule(Target(SiteList.FileName)); DeleteOrSchedule(Target(SetupName)); DeleteOrSchedule(Target(LegacySetupName)); DeleteOrSchedule(Target(UninstallShortcut));
+   RemoveLegacy();
    foreach(string folder in new[]{"x86","x86_64","licenses"}) { string path=Target(folder); if(Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length==0) Directory.Delete(path); }
    Registry.LocalMachine.DeleteSubKeyTree(UninstallKey,false);
    // Never recursively delete an installation directory: preserve unknown user files.

@@ -10,7 +10,8 @@ $type=$asm.GetType('GoodbyeTray.MainForm'); $flags=[Reflection.BindingFlags]'Non
 $form=[Activator]::CreateInstance($type,[object[]]@($false))
 try {
  $footer=$type.GetField('footerPanel',$flags).GetValue($form)
- if($footer.Controls.Count -ne 3){throw 'Unexpected footer content'}
+ if($footer.Controls.Count -ne 4){throw 'Unexpected footer content'}
+ if(@($footer.Controls | Where-Object {$_.Text -eq 'Blog'}).Count -ne 1){throw 'Blog link missing'}
  $actions=$type.GetField('actionRow',$flags).GetValue($form)
  if(@($actions.Controls | Where-Object {$_.Text -eq 'Sorun bildir'}).Count -ne 1){throw 'Report button missing'}
  $profile=@($footer.Controls | Where-Object {$_.Text -eq 'Geliştirici: trfurkan'})

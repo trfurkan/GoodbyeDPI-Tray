@@ -15,6 +15,27 @@ namespace GoodbyeTray {
    {"LICENSE-windivert.txt","WinDivert"},
    {"LICENSE-uthash.txt","uthash"},
    {"LICENSE-getline.txt","getline"}}; } }
+  // The notices file is Markdown; shown as is, its table and links are hard to read. Headings get an underline, each
+  // table row becomes a block with the column names, and links show their text with the address after it.
+  internal static string Plain(string markdown) {
+   var output=new System.Text.StringBuilder(); string[] columns=null;
+   foreach(string raw in markdown.Split('\n')) {
+    string line=System.Text.RegularExpressions.Regex.Replace(raw,@"\[([^\]]+)\]\(([^)]+)\)",match=>match.Groups[2].Value.StartsWith("http")?match.Groups[1].Value+" ("+match.Groups[2].Value+")":match.Groups[1].Value).Replace("`","").Replace("**","");
+    string trimmed=line.Trim();
+    if(trimmed.StartsWith("|")) {
+     var cells=new List<string>(); foreach(string cell in trimmed.Trim('|').Split('|')) cells.Add(cell.Trim());
+     if(cells.TrueForAll(cell=>cell.Length>0 && cell.Trim('-',':').Length==0)) continue;
+     if(columns==null) { columns=cells.ToArray(); continue; }
+     output.Append("• ").Append(cells[0]).Append('\n');
+     for(int c=1;c<cells.Count;c++) output.Append("  ").Append(c<columns.Length?columns[c]+": ":"").Append(cells[c]).Append('\n');
+     output.Append('\n'); continue;
+    }
+    columns=null;
+    if(trimmed.StartsWith("#")) { string title=trimmed.TrimStart('#').Trim(); output.Append(title).Append('\n').Append(new string('─',title.Length)).Append('\n'); continue; }
+    output.Append(line).Append('\n');
+   }
+   return System.Text.RegularExpressions.Regex.Replace(output.ToString(),@"\n{3,}","\n\n").Trim()+"\n";
+  }
   readonly LicenseList list=new LicenseList();
   readonly NoticeView text=new NoticeView();
   readonly List<string> paths=new List<string>();
@@ -40,7 +61,7 @@ namespace GoodbyeTray {
   }
   void ShowSelected() {
    int i=list.SelectedIndex; if(i<0) return;
-   try { text.Text=File.ReadAllText(paths[i]).Replace("\r\n","\n"); text.ScrollToTop(); }
+   try { string content=File.ReadAllText(paths[i]).Replace("\r\n","\n"); text.Text=paths[i].EndsWith(".md",StringComparison.OrdinalIgnoreCase)?Plain(content):content; text.ScrollToTop(); }
    catch(Exception ex) { text.Text=L.T("Dosya okunamadı: ")+ex.Message; AppInfo.Log(ex.ToString()); }
   }
  }
