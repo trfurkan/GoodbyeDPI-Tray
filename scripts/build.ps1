@@ -38,7 +38,16 @@ foreach ($folder in @('x86','x86_64','licenses')) {
   $resources += '/resource:{0},payload/{1}/{2}' -f $file.FullName,$folder,$file.Name
  }
 }
-& $compiler /nologo /target:winexe /platform:anycpu /optimize+ @branding @references @features /main:GoodbyeTray.Setup "/out:$setup" "/win32manifest:$sourceDir\app.manifest" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.ServiceProcess.dll @resources "$sourceDir\Program.cs" "$sourceDir\MainForm.cs" "$sourceDir\Setup.cs" @shared
-if ($LASTEXITCODE -ne 0) { throw 'Kurulum paketi derlenemedi.' }
-Get-FileHash -LiteralPath $setup -Algorithm SHA256 | ForEach-Object { '{0}  GoodbyeDPI-Installer.exe' -f $_.Hash } | Set-Content -LiteralPath (Join-Path $dist 'SHA256.txt')
-Write-Output "Tek dosya kurucu: $setup"
+# Two installers: the main one carries both engines and works on every Windows; the 32-bit one carries only the 32-bit files.
+# The 32-bit name must not start with "GoodbyeDPI-Installer": installed apps and the site take the first release file with that name as the update.
+$setup32 = Join-Path $dist 'GoodbyeDPI-32bit-Installer.exe'
+$resources32 = @($resources | Where-Object { $_ -notmatch ',payload/(x86_64/|x86/WinDivert64\.sys$)' })
+$hashes = @()
+foreach ($package in @(@{ Out = $setup; Files = $resources }, @{ Out = $setup32; Files = $resources32 })) {
+ $payload = $package.Files
+ & $compiler /nologo /target:winexe /platform:anycpu /optimize+ @branding @references @features /main:GoodbyeTray.Setup "/out:$($package.Out)" "/win32manifest:$sourceDir\app.manifest" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.ServiceProcess.dll @payload "$sourceDir\Program.cs" "$sourceDir\MainForm.cs" "$sourceDir\Setup.cs" @shared
+ if ($LASTEXITCODE -ne 0) { throw 'Kurulum paketi derlenemedi.' }
+ $hashes += '{0}  {1}' -f (Get-FileHash -LiteralPath $package.Out -Algorithm SHA256).Hash, (Split-Path $package.Out -Leaf)
+ Write-Output "Kurucu: $($package.Out)"
+}
+$hashes | Set-Content -LiteralPath (Join-Path $dist 'SHA256.txt')

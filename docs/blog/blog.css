@@ -1,7 +1,7 @@
 /* Blog pages: the list of posts and a readable article column. Colors and type come from site.css. */
 .blog-head { padding: 72px 0 32px; max-width: 720px; }
 .blog-head .kicker { display: inline-block; font-size: 13px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
-.blog-head h1 { font-family: var(--heading); font-weight: 700; font-size: clamp(32px, 5vw, 48px); line-height: 1.1; letter-spacing: -1px; margin: 0 0 14px; }
+html[lang] .blog-head h1 { font-family: var(--heading); font-weight: 700; font-size: clamp(32px, 5vw, 48px); line-height: 1.1; letter-spacing: -1px; margin: 0 0 14px; }
 .blog-head p { color: var(--muted); font-size: 18px; margin: 0; }
 
 .post-list { display: grid; gap: 16px; padding: 8px 0 96px; max-width: 760px; }
@@ -16,7 +16,7 @@
 .article { max-width: 720px; padding: 64px 0 96px; }
 .article .back { display: inline-block; font-size: 14px; color: var(--muted); text-decoration: none; margin-bottom: 24px; }
 .article .back:hover { color: var(--text); }
-.article h1 { font-family: var(--heading); font-weight: 700; font-size: clamp(30px, 4.6vw, 44px); line-height: 1.12; letter-spacing: -.9px; margin: 10px 0 16px; }
+html[lang] .article h1 { font-family: var(--heading); font-weight: 700; font-size: clamp(30px, 4.6vw, 44px); line-height: 1.12; letter-spacing: -.9px; margin: 10px 0 16px; }
 .article .summary { font-size: 19px; color: var(--muted); margin: 0 0 32px; }
 .article h2 { font-size: 26px; letter-spacing: -.4px; margin: 44px 0 12px; }
 .article h3 { font-size: 19px; margin: 28px 0 8px; }

@@ -44,14 +44,13 @@ namespace GoodbyeTray {
   // The renderer's layout: the title and its muted line sit 12 px in from both sides; a row's text starts at 42 px
   // (after the clock) and keeps 28 px free on the right. Measured at the screen's DPI, returned at 96 DPI like the rest.
   static int PauseMenuWidth(ContextMenuStrip menu,bool paused) {
-   var font=Fonts.Get(Fonts.Ui.Name,10f); int need=0;
+   float f=Math.Max(1f,menu.DeviceDpi/96f); var font=Fonts.Get(Fonts.Ui.Name,10f); int need=0;
    foreach(ToolStripItem item in menu.Items) {
     if(item is ToolStripLabel) {
-     need=Math.Max(need,24+TextRenderer.MeasureText(item.Text,Fonts.Get(font,FontStyle.Bold)).Width);
-     if(!paused) need=Math.Max(need,24+TextRenderer.MeasureText(L.T("Süre bitince kendiliğinden devam eder."),Fonts.Get(font.FontFamily,8.5f)).Width);
-    } else need=Math.Max(need,42+TextRenderer.MeasureText(item.Text,font).Width+28);
+     need=Math.Max(need,(int)(24*f)+TextRenderer.MeasureText(item.Text,Fonts.Get(font,FontStyle.Bold)).Width);
+     if(!paused) need=Math.Max(need,(int)(24*f)+TextRenderer.MeasureText(L.T("Süre bitince kendiliğinden devam eder."),Fonts.Get(font.FontFamily,8.5f)).Width);
+    } else need=Math.Max(need,(int)(42*f)+TextRenderer.MeasureText(item.Text,font).Width+(int)(28*f));
    }
-   float f=Math.Max(1f,menu.DeviceDpi/96f);
    // The caller takes 10 px off each item and the menu keeps its own edge, so a little room is added back.
    return Math.Max(200,(int)Math.Ceiling(need/f)+24);
   }
@@ -77,7 +76,7 @@ namespace GoodbyeTray {
    while(DateTime.UtcNow<deadline) {
     try {
      int found; string state,output;
-     if(EngineConsoleForm.TryParse(File.ReadAllText(EngineConsole.PathName),out found,out state,out output) && found==profile && state=="running") return;
+     if(EngineConsoleForm.TryParse(EngineConsole.ReadText(),out found,out state,out output) && found==profile && state=="running") return;
     } catch(IOException) { }
     Thread.Sleep(200);
    }
@@ -124,17 +123,17 @@ namespace GoodbyeTray {
   }
   protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) {
    if(e.Item is ToolStripLabel) {
-    int width=e.Item.Width-24;
+    int left=Px(e.ToolStrip,12), width=e.Item.Width-2*left;
     var title=Fonts.Get(e.TextFont,FontStyle.Bold);
-    TextRenderer.DrawText(e.Graphics,e.Text,title,new Rectangle(12,6,width,22),ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
-    if(!paused) TextRenderer.DrawText(e.Graphics,L.T("Süre bitince kendiliğinden devam eder."),Fonts.Get(e.TextFont.FontFamily,8.5f),new Rectangle(12,28,width,24),muted,TextFormatFlags.Left|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix);
+    TextRenderer.DrawText(e.Graphics,e.Text,title,new Rectangle(left,Px(e.ToolStrip,6),width,Px(e.ToolStrip,22)),ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
+    if(!paused) TextRenderer.DrawText(e.Graphics,L.T("Süre bitince kendiliğinden devam eder."),Fonts.Get(e.TextFont.FontFamily,8.5f),new Rectangle(left,Px(e.ToolStrip,28),width,Px(e.ToolStrip,24)),muted,TextFormatFlags.Left|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix);
     return;
    }
    // Rows: a small clock in the icon column, like the flags and swatches in the other menus.
    DrawModernRow(e,delegate(Graphics g,Rectangle box,Color color) {
     using(var pen=new Pen(SystemInformation.HighContrast?color:accent,1.6f) { StartCap=System.Drawing.Drawing2D.LineCap.Round,EndCap=System.Drawing.Drawing2D.LineCap.Round }) {
      g.DrawEllipse(pen,box.X+1,box.Y+1,box.Width-2,box.Height-2);
-     g.DrawLines(pen,new[]{new Point(box.X+9,box.Y+5),new Point(box.X+9,box.Y+9),new Point(box.X+12,box.Y+11)});
+     g.DrawLines(pen,new[]{new PointF(box.X+box.Width*0.5f,box.Y+box.Height*0.28f),new PointF(box.X+box.Width*0.5f,box.Y+box.Height*0.5f),new PointF(box.X+box.Width*0.67f,box.Y+box.Height*0.61f)});
     }
    });
   }

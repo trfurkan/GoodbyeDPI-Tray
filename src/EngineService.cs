@@ -87,16 +87,18 @@ namespace GoodbyeTray {
   internal static string RequestError(int profile,DateTime since) {
    try { string text=File.ReadAllText(ErrorPath); int end=text.IndexOf('\n'); if(end<0) return null; var parts=text.Substring(0,end).Trim().Split('|'); long ticks; int id; if(parts.Length==2 && Int64.TryParse(parts[0],out ticks) && Int32.TryParse(parts[1],out id) && id==profile && ticks>=since.Ticks) return text.Substring(end+1); } catch(IOException) {} catch(UnauthorizedAccessException) {} return null;
   }
+  // The service rewrites the file twice a second; sharing it keeps a read from failing the write, and the other way round.
+  internal static string ReadText() { using(var stream=new FileStream(PathName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) using(var reader=new StreamReader(stream,new UTF8Encoding(false),true)) return reader.ReadToEnd(); }
   internal static bool IsRunning(int expectedProfile) {
    try {
     int found; string state,output;
-    return EngineConsoleForm.TryParse(File.ReadAllText(PathName),out found,out state,out output) && found==expectedProfile && state=="running";
+    return EngineConsoleForm.TryParse(ReadText(),out found,out state,out output) && found==expectedProfile && state=="running";
    } catch(IOException) { return false; } catch(UnauthorizedAccessException) { return false; }
   }
   internal static DateTime? PauseUntil() {
    try {
     int profile; string state,output;
-    if(!EngineConsoleForm.TryParse(File.ReadAllText(PathName),out profile,out state,out output) || state!="paused") return null;
+    if(!EngineConsoleForm.TryParse(ReadText(),out profile,out state,out output) || state!="paused") return null;
     long ticks; if(!Int64.TryParse(output.Trim(),out ticks) || ticks<DateTime.MinValue.Ticks || ticks>DateTime.MaxValue.Ticks) return null;
     return new DateTime(ticks,DateTimeKind.Utc);
    } catch(IOException) { return null; } catch(UnauthorizedAccessException) { return null; }
@@ -243,13 +245,19 @@ namespace GoodbyeTray {
   // Only letters, digits, dots and dashes get through, so nothing else can reach the list file or the command line.
   internal static string Normalize(string input) {
    if(input==null) return null;
-   string host=input.Trim().ToLowerInvariant();
-   int scheme=host.IndexOf("://",StringComparison.Ordinal); if(scheme>=0) host=host.Substring(scheme+3);
+   string host=input.Trim().Replace('\u0130','I').ToLowerInvariant(); // a Turkish keyboard with Caps Lock types İ
+   // Only a scheme in front is dropped, not one inside "site.com/login?next=https://other.com".
+   int scheme=host.IndexOf("://",StringComparison.Ordinal); if(scheme>=0 && host.IndexOfAny(new[]{'/','?','#'})>scheme) host=host.Substring(scheme+3);
    int cut=host.IndexOfAny(new[]{'/','?','#',':'}); if(cut>=0) host=host.Substring(0,cut);
    if(host.StartsWith("www.",StringComparison.Ordinal)) host=host.Substring(4);
    host=host.TrimEnd('.');
    if(host.Length<4 || host.Length>100) return null;
    return System.Text.RegularExpressions.Regex.IsMatch(host,@"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")?host:null;
+  }
+  // Why a site of the ready list cannot be added: its group is off, and turning it on is what brings it back. Null for any other site.
+  internal static string OffGroupProblem(string host) {
+   foreach(var group in Groups) foreach(var service in group.Services) if(Array.IndexOf(service.Hosts,host)>=0 && !IsOn(group.Id)) return L.T("Bu site kapalı bir grupta. Şu grubu aç: ")+group.Title;
+   return null;
   }
   internal static void Add(string input) {
    string host=Normalize(input); if(host==null) throw new ArgumentException(L.T("Bu bir site adresi gibi görünmüyor."));
@@ -272,7 +280,7 @@ namespace GoodbyeTray {
  // The service applies them itself, so users never get the right to change the service configuration.
  static class EngineRequest {
   internal const int ProfileBase=128, AutoOn=150, AutoOff=151, QuicOn=152, QuicOff=153, DnsBase=170, SitesOn=157, SitesOff=158, Pause5=160, Pause15=161;
-  internal const string SetProfile="--set-profile", SetStart="--set-start", SetQuic="--set-quic", SetDns="--set-dns", SetSites="--set-sites", AddSite="--add-site", RemoveSite="--remove-site", GroupOn="--group-on", GroupOff="--group-off";
+  internal const string SetProfile="--set-profile", SetStart="--set-start", SetQuic="--set-quic", SetDns="--set-dns", SetSites="--set-sites", AddSite="--add-site", RemoveSite="--remove-site", GroupOn="--group-on", GroupOff="--group-off", Break="--break";
   // Applies a configuration request as the service. Only these fixed changes are possible.
   internal static void Apply(string name,string value) {
    int profile;
@@ -342,18 +350,9 @@ namespace GoodbyeTray {
   static void EditSite(bool add,string host) {
    Func<bool> applied=delegate { return Array.IndexOf(SiteList.All,host)>=0==add; };
    if(applied()) return;
+   string problem=add?SiteList.OffGroupProblem(host):null; if(problem!=null) throw new InvalidOperationException(problem);
    if(add && SiteList.Custom.Length>=SiteList.MaxCustom) throw new InvalidOperationException(L.T("En fazla 50 site ekleyebilirsin."));
-   using(var service=new ServiceController(Program.ServiceName)) {
-    WaitUntilStable(service);
-    bool wasRunning=service.Status==ServiceControllerStatus.Running;
-    if(wasRunning) StopAndWait(service);
-    Program.WaitForServiceHostExit(); service.Start(new[]{add?EngineRequest.AddSite:EngineRequest.RemoveSite,host});
-    var deadline=DateTime.UtcNow+Wait;
-    while(!applied() && DateTime.UtcNow<deadline) Thread.Sleep(200);
-    service.WaitForStatus(ServiceControllerStatus.Stopped,Wait);
-    if(wasRunning) Program.Start();
-    if(!applied()) throw new InvalidOperationException(L.T("Site listesi güncellenemedi. Kurulum dosyasıyla uygulamayı güncellemeyi dene."));
-   }
+   ChangeList(add?EngineRequest.AddSite:EngineRequest.RemoveSite,host,applied);
   }
   // Turns a group of the ready list on or off, the same way a site is added: the group id travels as a start argument.
   internal static bool TrySetGroup(string id,bool on) {
@@ -363,15 +362,21 @@ namespace GoodbyeTray {
   static void SetGroup(string id,bool on) {
    Func<bool> applied=delegate { return SiteList.IsOn(id)==on; };
    if(applied()) return;
+   ChangeList(on?EngineRequest.GroupOn:EngineRequest.GroupOff,id,applied);
+  }
+  static void ChangeList(string request,string value,Func<bool> applied) {
    using(var service=new ServiceController(Program.ServiceName)) {
     WaitUntilStable(service);
     bool wasRunning=service.Status==ServiceControllerStatus.Running;
+    DateTime? pause=wasRunning?EngineConsole.PauseUntil():null;
     if(wasRunning) StopAndWait(service);
-    Program.WaitForServiceHostExit(); service.Start(new[]{on?EngineRequest.GroupOn:EngineRequest.GroupOff,id});
+    Program.WaitForServiceHostExit(); service.Start(new[]{request,value});
     var deadline=DateTime.UtcNow+Wait;
     while(!applied() && DateTime.UtcNow<deadline) Thread.Sleep(200);
     service.WaitForStatus(ServiceControllerStatus.Stopped,Wait);
-    if(wasRunning) Program.Start();
+    // On a break the service comes back still on it, for the time that is left.
+    if(pause.HasValue && pause.Value>DateTime.UtcNow) { Program.WaitForServiceHostExit(); service.Start(new[]{EngineRequest.Break,pause.Value.Ticks.ToString()}); service.WaitForStatus(ServiceControllerStatus.Running,Wait); }
+    else if(wasRunning) Program.Start();
     if(!applied()) throw new InvalidOperationException(L.T("Site listesi güncellenemedi. Kurulum dosyasıyla uygulamayı güncellemeyi dene."));
    }
   }
@@ -417,12 +422,23 @@ namespace GoodbyeTray {
    if(profile<0 || profile>=Program.Args.Length) throw new ArgumentOutOfRangeException("profile");
    if(!String.Equals(Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\'),Program.InstallDir,StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(L.T("Hizmet kurulum klasöründen çalışmalıdır."));
    // A start with a request only changes the configuration while GoodbyeDPI stays off, then the service stops again.
+   if(arguments!=null && arguments.Length==2 && arguments[0]==EngineRequest.Break) {
+    var until=BreakEnd(arguments[1],DateTime.UtcNow);
+    if(until==null) { StartEngine(); return; }
+    lock(sync) { EngineConsole.Write(EngineConsole.Encode(profile,"paused",0,until.Value.Ticks.ToString())); pauseUntil=until; capture=new System.Threading.Timer(delegate { Tick(); },null,500,500); }
+    return;
+   }
    if(arguments!=null && arguments.Length==2) {
     EngineRequest.Apply(arguments[0],arguments[1]); stopping=true;
     new Thread(delegate() { Thread.Sleep(200); Stop(); }) { IsBackground=true }.Start();
     return;
    }
    StartEngine();
+  }
+  // When a break carried over a restart ends; null when it is over, not a time, or longer than a break can be.
+  internal static DateTime? BreakEnd(string value,DateTime now) {
+   long ticks; if(!Int64.TryParse(value,out ticks) || ticks<=now.Ticks || ticks>now.AddMinutes(15).Ticks) return null;
+   return new DateTime(ticks,DateTimeKind.Utc);
   }
   void StartEngine() {
    try {

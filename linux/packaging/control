@@ -1,0 +1,12 @@
+#!/bin/bash
+# What the window may ask for without a password (see the polkit policy): the same things an installed Windows app lets
+# its user do. Anything else, such as opening the engine to other devices, goes through gdpi itself and asks.
+PATH=/usr/bin
+case "$#:$*" in
+ 1:start|1:stop|2:pause\ 5|2:pause\ 15|2:profile\ [0-6]|2:dns\ [0-5]|2:sites\ blocked|2:sites\ all) ;;
+ 2:quic\ on|2:quic\ off|2:autostart\ on|2:autostart\ off) ;;
+ 3:sites\ add\ *|3:sites\ remove\ *) ;; # gdpi checks the address
+ 4:sites\ group\ *\ on|4:sites\ group\ *\ off) ;; # and the group
+ *) echo "not allowed: $*" >&2; exit 2;;
+esac
+exec /usr/bin/gdpi "$@"

@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=GoodbyeDPI Tray
+Comment=Open blocked sites without a VPN
+Comment[tr]=Engelli siteleri VPN olmadan aç
+Exec=goodbyedpi-tray
+Icon=goodbyedpi-tray
+Categories=Network;
+Keywords=dpi;discord;
+StartupWMClass=goodbyedpi-tray
+Actions=start;stop;restart;
+
+[Desktop Action start]
+Name=Start GoodbyeDPI
+Name[tr]=GoodbyeDPI'ı başlat
+Exec=goodbyedpi-tray --action start
+
+[Desktop Action stop]
+Name=Stop GoodbyeDPI
+Name[tr]=GoodbyeDPI'ı durdur
+Exec=goodbyedpi-tray --action stop
+
+[Desktop Action restart]
+Name=Restart GoodbyeDPI
+Name[tr]=GoodbyeDPI'ı yeniden başlat
+Exec=goodbyedpi-tray --action restart

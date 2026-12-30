@@ -54,6 +54,7 @@ namespace GoodbyeTray {
    }
   }
   // Milliseconds since start; loops derive their phase from it so every control stays in step.
+  // Negative between about 25 and 50 days of uptime: compare differences, and mask it before a modulo.
   internal static int Now { get { return Environment.TickCount; } }
   internal static float EaseOut(float t) { t=Math.Max(0,Math.Min(1,t)); float u=1-t; return 1-u*u*u; }
   internal static float EaseInOut(float t) { t=Math.Max(0,Math.Min(1,t)); return t<0.5f?4*t*t*t:1-(float)Math.Pow(-2*t+2,3)/2; }
@@ -101,7 +102,7 @@ namespace GoodbyeTray {
   }
   static void Frame() {
    for(int i=tweens.Count-1;i>=0;i--) { var tween=tweens[i]; if(!tween.Step()) tweens.RemoveAt(i); }
-   if(pace!=Stopped && unchecked(Now-lastLoop)>=pace) {
+   if(pace!=Stopped && unchecked((uint)(Now-lastLoop))>=(uint)pace) {
     lastLoop=Now;
     for(int i=loops.Count-1;i>=0;i--) {
      var control=loops[i];
@@ -267,7 +268,7 @@ namespace GoodbyeTray {
      int count=still?2:3;
      for(int i=0;i<count;i++) {
       // Each packet crosses the mark in 1.5 s; three of them a third apart keep the flow steady.
-      float phase=still?(i+1)/3f:((Motion.Now+i*500)%1500)/1500f;
+      float phase=still?(i+1)/3f:(((Motion.Now&Int32.MaxValue)%1500+i*500)%1500)/1500f;
       float x=1+phase*(cx*2-2), fade=Math.Min(1,Math.Min(phase,1-phase)*5);
       Color dot=x>left+1 && x<right-1?Color.White:color;
       using(var b=new SolidBrush(Color.FromArgb((int)(255*fade),dot))) g.FillEllipse(b,x-2.8f,cy-2.8f,5.6f,5.6f);

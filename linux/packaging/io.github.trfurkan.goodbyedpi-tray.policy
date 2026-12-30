@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+ <vendor>GoodbyeDPI Tray</vendor>
+ <vendor_url>https://github.com/trfurkan/GoodbyeDPI-Tray</vendor_url>
+ <icon_name>goodbyedpi-tray</icon_name>
+ <action id="io.github.trfurkan.goodbyedpi-tray.control">
+  <description>Turn GoodbyeDPI on and off and change its settings</description>
+  <description xml:lang="tr">GoodbyeDPI'ı açıp kapatma ve ayarlarını değiştirme</description>
+  <message>Authentication is required to change GoodbyeDPI</message>
+  <message xml:lang="tr">GoodbyeDPI'ı değiştirmek için kimlik doğrulaması gerekiyor</message>
+  <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/goodbyedpi-tray/control</annotate>
+ </action>
+</policyconfig>

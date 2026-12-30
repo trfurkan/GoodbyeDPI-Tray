@@ -102,8 +102,10 @@
  var resetRow=document.createElement('div'); resetRow.className='preview-reset-row'; root.appendChild(resetRow);
  var reset=button(({tr:'Sıfırla',en:'Reset',ru:'Сбросить'})[language] || 'Reset',resetRow,function(){
   clearTimeout(pendingAction); pendingAction=null; closeMenu(); model.reset(); state.mode='stopped';
-  profile.classList.remove('selection-flash'); dns.classList.remove('selection-flash'); paint();
+  trigger(profile).classList.remove('selection-flash'); trigger(dns).classList.remove('selection-flash'); paint();
  });
+ // The visible control is the trigger beside the hidden select.
+ function trigger(select) { return select.parentNode.querySelector('.picker-trigger'); }
  function paint() {
   var mode=state.busy?'busy':state.mode;
   if(root.dataset.state!==mode) { root.dataset.state=mode; shield.classList.remove('state-pop'); void shield.offsetWidth; shield.classList.add('state-pop'); }
@@ -121,7 +123,7 @@
   if(!model.begin()) return;
   paint();
   pendingAction=setTimeout(function(){ pendingAction=null; model.finish(action,value); paint();
-   if(action==='profile' || action==='dns') { var selected=action==='profile'?profile:dns; selected.classList.remove('selection-flash'); void selected.offsetWidth; selected.classList.add('selection-flash'); }
+   if(action==='profile' || action==='dns') { var selected=trigger(action==='profile'?profile:dns); selected.classList.remove('selection-flash'); void selected.offsetWidth; selected.classList.add('selection-flash'); }
   },action==='find'?2400:950);
  }
  setInterval(function(){ if(state.mode==='paused') { model.tick(); paint(); } },1000);

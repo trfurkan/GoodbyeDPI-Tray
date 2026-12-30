@@ -19,11 +19,11 @@ namespace GoodbyeTray {
   const string UninstallShortcut="GoodbyeDPI'ı Kaldır.lnk";
   internal static string Stage=L.T("Hazırlık");
   internal static bool RebootRequired;
-  static bool reportProgress;
+  static string progressPath;
   internal static void Report(int percent,string message) {
    Stage=message;
-   if(!reportProgress) return;
-   try { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"progress.txt"),percent+"\n"+message); } catch(IOException) { } catch(UnauthorizedAccessException) { }
+   if(progressPath==null) return;
+   try { File.WriteAllText(progressPath,percent+"\n"+message); } catch(IOException) { } catch(UnauthorizedAccessException) { }
   }
   // Files of the Zapret engine that releases 1.9.0 to 1.11.1 installed under zapret2\, its licenses included. The engine
   // and its licenses are gone; installing over such a release, or uninstalling, removes them.
@@ -33,7 +33,20 @@ namespace GoodbyeTray {
    foreach(string folder in new[]{"zapret2/licenses","zapret2/x86","zapret2/x86_64","zapret2"}) try { string path=Target(folder); if(Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length==0) Directory.Delete(path); } catch(Exception ex) { AppInfo.Log("Eski klasör silinemedi: "+ex.Message); }
   }
   internal static readonly string[] AllFiles={"GoodbyeDPI.Tray.exe","GoodbyeDPI.Tray.exe.config","x86/goodbyedpi.exe","x86/WinDivert.dll","x86/WinDivert32.sys","x86/WinDivert64.sys","x86_64/goodbyedpi.exe","x86_64/WinDivert.dll","x86_64/WinDivert64.sys","licenses/LICENSE-getline.txt","licenses/LICENSE-goodbyedpi.txt","licenses/LICENSE-uthash.txt","licenses/LICENSE-windivert.txt","licenses/LICENSE-goodbyedpi-tray.txt","licenses/NOTICE-goodbyedpi-tray.txt","licenses/THIRD_PARTY_NOTICES.md"};
-  internal static readonly string[] Files=AllFiles;
+  // 64-bit Windows gets both engine folders, 32-bit Windows only the 32-bit files. Removal and safety checks go over
+  // AllFiles: releases up to 1.26.12.10 installed everything on 32-bit Windows too, and an update drops those extras.
+  static bool Is64BitFile(string file) { return file.StartsWith("x86_64/",StringComparison.Ordinal) || file=="x86/WinDivert64.sys"; }
+  internal static string[] FilesFor(bool windows64) { return Array.FindAll(AllFiles,delegate(string file) { return windows64 || !Is64BitFile(file); }); }
+  internal static readonly string[] Files=FilesFor(Environment.Is64BitOperatingSystem);
+  // The separate 32-bit installer (GoodbyeDPI-32bit-Installer.exe) does not carry the 64-bit engine.
+  internal static bool Only32Bit { get { return Assembly.GetExecutingAssembly().GetManifestResourceInfo("payload/x86_64/goodbyedpi.exe")==null; } }
+  static void RemoveUnusedEngine() {
+   if(Environment.Is64BitOperatingSystem) return;
+   try {
+    foreach(string file in AllFiles) if(Is64BitFile(file)) DeleteOrSchedule(Target(file));
+    string folder=Target("x86_64"); if(Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length==0) Directory.Delete(folder);
+   } catch(Exception ex) { AppInfo.Log("Kullanılmayan motor silinemedi: "+ex.Message); }
+  }
   [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool MoveFileEx(string existing,string destination,int flags);
   static string App { get { return Path.Combine(Program.InstallDir,"GoodbyeDPI.Tray.exe"); } }
   internal static string Target(string relative) {
@@ -45,7 +58,7 @@ namespace GoodbyeTray {
   static void ValidateDirectory() {
    var dir=new DirectoryInfo(Program.InstallDir);
    while(dir!=null) { if(dir.Exists && (dir.Attributes & FileAttributes.ReparsePoint)!=0) throw new IOException(L.T("Kurulum yolunda bağlantı noktası var: ")+dir.FullName); dir=dir.Parent; }
-   foreach(string file in Files) {
+   foreach(string file in AllFiles) {
     string path=Target(file); var parent=new DirectoryInfo(Path.GetDirectoryName(path));
     if(parent.Exists && (parent.Attributes & FileAttributes.ReparsePoint)!=0) throw new IOException(L.T("Bağlantılı klasöre kurulum yapılamaz."));
     if(File.Exists(path) && (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) throw new IOException(L.T("Bağlantılı dosyaya yazılamaz."));
@@ -66,7 +79,35 @@ namespace GoodbyeTray {
    if(Inside(full,Environment.GetFolderPath(Environment.SpecialFolder.Windows))) return L.T("Windows klasörüne kurulamaz.");
    if(full.Length>180) return L.T("Klasör yolu çok uzun.");
    if(Directory.Exists(full) && Directory.GetFileSystemEntries(full).Length>0 && !File.Exists(Path.Combine(full,"GoodbyeDPI.Tray.exe"))) return L.T("Bu klasör boş değil. Boş ya da yeni bir klasör seç.");
+   string open=ReplaceableParent(full);
+   if(open!=null) return L.T("Buraya kurulamaz; yönetici olmayan kullanıcılar şu klasörü değiştirebiliyor: ")+open+L.T("\n\nProgram Files'ı kullan ya da doğrudan bir sürücü seç (ör. D:\\).");
    return null;
+  }
+  // The first folder above dir that a user without administrator rights could rename or replace, or null when there is none.
+  // SecureDirectory protects dir itself, but whoever can move a folder above it can put another one in its place.
+  // A missing folder counts too, except under Program Files: it would inherit its parent's permissions. Anything unreadable counts as open.
+  internal static string ReplaceableParent(string dir) {
+   // Other folders under Program Files are checked too: some apps open theirs to every user.
+   if(String.Equals(dir.TrimEnd('\\'),Program.DefaultInstallDir,StringComparison.OrdinalIgnoreCase)) return null;
+   const int GenericAll=0x10000000;
+   for(var parent=Directory.GetParent(dir.TrimEnd('\\'));parent!=null;parent=parent.Parent) {
+    try {
+     if(!parent.Exists) { if(UnderProgramFiles(parent.FullName)) continue; return parent.FullName; }
+     var security=parent.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access|System.Security.AccessControl.AccessControlSections.Owner);
+     // An owner may always rewrite the permissions.
+     if(!Trusted(security.GetOwner(typeof(SecurityIdentifier)))) return parent.FullName;
+     int risky=GenericAll|(int)(System.Security.AccessControl.FileSystemRights.DeleteSubdirectoriesAndFiles|System.Security.AccessControl.FileSystemRights.ChangePermissions|System.Security.AccessControl.FileSystemRights.TakeOwnership);
+     if(parent.Parent!=null) risky|=(int)System.Security.AccessControl.FileSystemRights.Delete; // a drive root cannot be renamed
+     foreach(System.Security.AccessControl.FileSystemAccessRule rule in security.GetAccessRules(true,true,typeof(SecurityIdentifier)))
+      if(rule.AccessControlType==System.Security.AccessControl.AccessControlType.Allow && (rule.PropagationFlags&System.Security.AccessControl.PropagationFlags.InheritOnly)==0 && ((int)rule.FileSystemRights&risky)!=0 && !Trusted(rule.IdentityReference)) return parent.FullName;
+    } catch(Exception ex) { AppInfo.Log("Klasör izinleri okunamadı: "+parent.FullName+" "+ex.Message); return parent.FullName; }
+   }
+   return null;
+  }
+  // Administrators, SYSTEM and TrustedInstaller.
+  static bool Trusted(IdentityReference id) {
+   var sid=id as SecurityIdentifier;
+   return sid!=null && (sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.Value=="S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
   }
   // The service runs as SYSTEM from this folder. Outside Program Files only admins and SYSTEM may change it;
   // otherwise any program could swap the executable and gain SYSTEM rights.
@@ -111,9 +152,10 @@ namespace GoodbyeTray {
     key.SetValue("URLInfoAbout","https://github.com/trfurkan/GoodbyeDPI-Tray"); key.SetValue("URLUpdateInfo","https://github.com/trfurkan/GoodbyeDPI-Tray/releases"); key.SetValue("HelpLink","https://github.com/trfurkan/GoodbyeDPI-Tray/issues");
    }
   }
+  static void RequireMatchingWindows() { if(Only32Bit && Environment.Is64BitOperatingSystem) throw new InvalidOperationException(L.T("Bu kurucu 32 bit Windows için. Bilgisayarın 64 bit; GoodbyeDPI-Installer dosyasını indirip kur.")); }
   static void Install(bool replaceForeign) {
    Report(5,L.T("Kurulum dosyaları kontrol ediliyor…"));
-   ValidateDirectory();
+   RequireMatchingWindows(); ValidateDirectory();
    using(var net=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full")) if(net==null || Convert.ToInt32(net.GetValue("Release",0))<528040) throw new InvalidOperationException(L.T(".NET Framework 4.8 gerekiyor. Windows Update'ten yükleyip tekrar dene."));
    string previousCommand=Program.ServicePath();
    bool existing=previousCommand!=null;
@@ -160,7 +202,7 @@ namespace GoodbyeTray {
      if(running) Program.Start();
     } else RunApp("--admin install --quiet");
     AppInfo.Log("Kurulum tamamlandı "+AppInfo.Version);
-    Report(95,L.T("Kurulum tamamlanıyor…")); NativeImage(true);
+    Report(95,L.T("Kurulum tamamlanıyor…")); NativeImage(true); RemoveUnusedEngine();
    } catch(Exception failure) {
     AppInfo.Log("Kurulum başarısız: "+Stage+" "+failure);
     try {
@@ -168,12 +210,21 @@ namespace GoodbyeTray {
      if(!existing && Program.OwnedProfile()>=0) Program.Sc("delete GoodbyeDPI");
      if(existing) Program.Sc("config GoodbyeDPI binPath= \""+previousCommand.Replace("\"","\\\"")+"\"");
      if(foreign) { Program.Sc("config GoodbyeDPI DisplayName= \"GoodbyeDPI\""); Program.Sc("sdset GoodbyeDPI "+Program.ServiceSecurity.Replace("(A;;CCLCSWRPWPLOCRRC;;;IU)","(A;;CCLCSWLOCRRC;;;IU)")); }
-     foreach(var item in backup) { string path=Target(item.Key); if(item.Value==null) { if(File.Exists(path)) File.Delete(path); } else if(!String.Equals(path,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase)) File.WriteAllBytes(path,item.Value); }
+     // Unchanged files are left alone (a loaded WinDivert driver cannot be written), and one file that cannot be
+     // restored must not keep the registry and the service from coming back; it is reported at the end.
+     Exception fileError=null;
+     foreach(var item in backup) try {
+      string path=Target(item.Key);
+      if(item.Value==null) { if(File.Exists(path)) File.Delete(path); }
+      else if(!String.Equals(path,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase) && !Matches(path,new MemoryStream(item.Value))) File.WriteAllBytes(path,item.Value);
+     } catch(Exception ex) { AppInfo.Log("Geri yüklenemedi: "+item.Key+" "+ex.Message); if(fileError==null) fileError=ex; }
      if(!hadRegistration) Registry.LocalMachine.DeleteSubKeyTree(UninstallKey,false);
      else using(var registration=Registry.LocalMachine.CreateSubKey(UninstallKey)) { foreach(string name in registration.GetValueNames()) if(!registrationValues.ContainsKey(name)) registration.DeleteValue(name,false); foreach(var value in registrationValues) registration.SetValue(value.Key,value.Value,registrationKinds[value.Key]); }
      if(existing && running) using(var restored=new System.ServiceProcess.ServiceController(Program.ServiceName)) { restored.Start(); restored.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running,TimeSpan.FromSeconds(20)); }
+     if(createdDir) foreach(string folder in new[]{"x86","x86_64","licenses"}) { string path=Target(folder); if(Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length==0) Directory.Delete(path); }
      if(createdDir && Directory.Exists(Program.InstallDir) && Directory.GetFileSystemEntries(Program.InstallDir).Length==0) Directory.Delete(Program.InstallDir);
-    } catch(Exception rollback) { AppInfo.Log("Geri yükleme: "+rollback); throw new IOException(failure.Message+"\nGeri yükleme tamamlanamadı: "+rollback.Message,failure); }
+     if(fileError!=null) throw fileError;
+    } catch(Exception rollback) { AppInfo.Log("Geri yükleme: "+rollback); throw new IOException(failure.Message+"\n"+L.T("Geri yükleme tamamlanamadı: ")+rollback.Message,failure); }
     throw;
    }
   }
@@ -201,7 +252,7 @@ namespace GoodbyeTray {
     string path=Convert.ToString(key.GetValue("ImagePath","")).Trim('"');
     if(path.StartsWith(@"\??\")) path=path.Substring(4);
     bool owned=false;
-    foreach(string file in Files) if(file.EndsWith(".sys",StringComparison.OrdinalIgnoreCase) && String.Equals(path,Target(file),StringComparison.OrdinalIgnoreCase)) owned=true;
+    foreach(string file in AllFiles) if(file.EndsWith(".sys",StringComparison.OrdinalIgnoreCase) && String.Equals(path,Target(file),StringComparison.OrdinalIgnoreCase)) owned=true;
     foreach(string file in LegacyFiles) if(file.EndsWith(".sys",StringComparison.OrdinalIgnoreCase) && String.Equals(path,Target(file),StringComparison.OrdinalIgnoreCase)) owned=true;
     if(!owned) return;
    }
@@ -217,7 +268,7 @@ namespace GoodbyeTray {
    Report(20,L.T("Uygulama kapatılıyor…")); CloseOwnedUI();
    Report(30,L.T("Sürücü kaldırılıyor…")); RemoveOwnedDriver(); NativeImage(false);
    int removed=0;
-   foreach(string file in Files) { DeleteOrSchedule(Target(file)); Report(35+45*(++removed)/Files.Length,L.T("Uygulama dosyaları kaldırılıyor…")); }
+   foreach(string file in AllFiles) { DeleteOrSchedule(Target(file)); Report(35+45*(++removed)/AllFiles.Length,L.T("Uygulama dosyaları kaldırılıyor…")); }
    DeleteOrSchedule(Target("uninstall.ps1")); DeleteOrSchedule(Target("engine-console.txt")); DeleteOrSchedule(Target("engine-console.log")); DeleteOrSchedule(Target("engine-request-error.log")); DeleteOrSchedule(Target(SiteList.FileName)); DeleteOrSchedule(Target(SetupName)); DeleteOrSchedule(Target(LegacySetupName)); DeleteOrSchedule(Target(UninstallShortcut));
    RemoveLegacy();
    foreach(string folder in new[]{"x86","x86_64","licenses"}) { string path=Target(folder); if(Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length==0) Directory.Delete(path); }
@@ -228,7 +279,7 @@ namespace GoodbyeTray {
    AppInfo.Log("Kaldırma tamamlandı. Yeniden başlatma: "+RebootRequired);
    Report(95,L.T("Kaldırma tamamlanıyor…"));
   }
-  static string[] trackedFiles() { var list=new System.Collections.Generic.List<string>(Files); list.Add(SetupName); list.Add(LegacySetupName); list.Add(UninstallShortcut); list.Add("uninstall.ps1"); list.Add("engine-console.txt"); list.Add("engine-console.log"); return list.ToArray(); }
+  static string[] trackedFiles() { var list=new System.Collections.Generic.List<string>(AllFiles); list.Add(SetupName); list.Add(LegacySetupName); list.Add(UninstallShortcut); list.Add("uninstall.ps1"); list.Add("engine-console.txt"); list.Add("engine-console.log"); return list.ToArray(); }
   internal static void UserSetup(bool remove,bool preserveStartup=false) {
    Stage=L.T("Kullanıcı başlangıcı ve kısayollar ayarlanıyor");
    if(remove) WindowsIntegration.RemoveTrayStartup(); else if(!preserveStartup) WindowsIntegration.SetTrayStartup(true);
@@ -237,14 +288,34 @@ namespace GoodbyeTray {
    else { Directory.CreateDirectory(Path.GetDirectoryName(shortcut)); CreateShortcut(shortcut,App,null); }
   }
   static void CreateShortcut(string path,string target,string arguments) {
-   Type shellType=Type.GetTypeFromProgID("WScript.Shell"); object shell=Activator.CreateInstance(shellType); object link=null;
+   object shell=new ShellLink();
    try {
-    link=shellType.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{path}); var type=link.GetType();
-    type.InvokeMember("TargetPath",BindingFlags.SetProperty,null,link,new object[]{target});
-    if(arguments!=null) type.InvokeMember("Arguments",BindingFlags.SetProperty,null,link,new object[]{arguments});
-    type.InvokeMember("WorkingDirectory",BindingFlags.SetProperty,null,link,new object[]{Program.InstallDir});
-    type.InvokeMember("Save",BindingFlags.InvokeMethod,null,link,null);
-   } finally { if(link!=null) Marshal.FinalReleaseComObject(link); Marshal.FinalReleaseComObject(shell); }
+    var link=(IShellLinkW)shell; link.SetPath(target); link.SetWorkingDirectory(Program.InstallDir);
+    if(arguments!=null) link.SetArguments(arguments);
+    ((System.Runtime.InteropServices.ComTypes.IPersistFile)shell).Save(path,true);
+   } finally { Marshal.FinalReleaseComObject(shell); }
+  }
+  // The Windows shell's own shortcut object. The order of the methods is fixed by Windows.
+  [ComImport,Guid("00021401-0000-0000-C000-000000000046")] class ShellLink { }
+  [ComImport,Guid("000214F9-0000-0000-C000-000000000046"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IShellLinkW {
+   void GetPath([Out,MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder file,int size,IntPtr data,uint flags);
+   void GetIDList(out IntPtr list);
+   void SetIDList(IntPtr list);
+   void GetDescription([Out,MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder text,int size);
+   void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+   void GetWorkingDirectory([Out,MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder dir,int size);
+   void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+   void GetArguments([Out,MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder text,int size);
+   void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string text);
+   void GetHotkey(out short key);
+   void SetHotkey(short key);
+   void GetShowCmd(out int show);
+   void SetShowCmd(int show);
+   void GetIconLocation([Out,MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder file,int size,out int index);
+   void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string file,int index);
+   void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path,uint reserved);
+   void Resolve(IntPtr window,uint flags);
+   void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
   }
   internal static void ClearUserSettings() {
    Registry.CurrentUser.DeleteSubKeyTree(@"Software\GoodbyeDPITray",false);
@@ -265,18 +336,22 @@ namespace GoodbyeTray {
   // Installs or removes without any window, for package managers such as winget. Same steps as the buttons;
   // only the usage notice is left unconfirmed. Exit codes: 0 done, 3010 a restart finishes it, 1602 UAC declined, 1 failed (see the log).
   static int Silent(bool remove,string[] args) {
-   bool temporary=Array.IndexOf(args,"--temporary")>=0;
+   bool temporary=Array.IndexOf(args,"--temporary")>=0; silentRun=true;
    try {
     // Run from the install folder (Settings > Apps), a temporary copy does the removal so the folder can go.
     if(remove && !temporary && InsideInstallDir(Application.ExecutablePath)) {
-     string dir=Path.Combine(Path.GetTempPath(),"GoodbyeDPI-Uninstall-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
-     Process.Start(new ProcessStartInfo(CopySelf(dir),"--uninstall --silent --temporary") { UseShellExecute=false,WorkingDirectory=dir }).Dispose();
+     RelaunchFromTemp("--uninstall --silent --temporary");
      return 0;
     }
     bool wasInstalled=File.Exists(Path.Combine(Program.InstallDir,"GoodbyeDPI.Tray.exe"));
     if(remove && !wasInstalled) return 0;
     string location=null; int at=Array.IndexOf(args,"--location");
-    if(!remove && !wasInstalled && at>=0 && at+1<args.Length) { location=args[at+1]; string problem=CheckLocation(location); if(problem!=null) throw new InvalidOperationException(problem); }
+    if(!remove && !wasInstalled && at>=0 && at+1<args.Length) {
+     string problem=CheckLocation(args[at+1]); if(problem!=null) throw new InvalidOperationException(problem);
+     // The steps after the elevated one (shortcuts, opening the app) use this folder too.
+     Program.InstallDir=args[at+1]; location=Program.InstallDir;
+    }
+    if(!remove && wasInstalled) { string open=ReplaceableParent(Program.InstallDir); if(open!=null) AppInfo.Log("Güvenli olmayan kurulum konumu: yönetici olmayan kullanıcılar şu klasörü değiştirebiliyor: "+open+". Kaldırıp Program Files'a yeniden kur."); }
     int code=Elevate(remove,Array.IndexOf(args,"--replace-foreign")>=0,location,new Progress<Tuple<int,string>>(delegate { }));
     if(code!=0 && code!=3010) { AppInfo.Log("Sessiz "+(remove?"kaldırma":"kurulum")+" başarısız, çıkış kodu "+code); return 1; }
     UserSetup(remove,wasInstalled);
@@ -289,35 +364,59 @@ namespace GoodbyeTray {
     if(denied!=null && denied.NativeErrorCode==1223) { AppInfo.Log("Sessiz kurulum: yönetici izni verilmedi."); return 1602; }
     AppInfo.Log("Sessiz kurulum: "+ex); return 1;
    }
-   finally { if(temporary) DeleteSelfLater(); }
   }
-  static void RelaunchFromTemp() {
-   string dir=Path.Combine(Path.GetTempPath(),"GoodbyeDPI-Uninstall-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
-   Process.Start(new ProcessStartInfo(CopySelf(dir),"--uninstall --temporary") { UseShellExecute=false,WorkingDirectory=dir }).Dispose();
+  const string UninstallPrefix="GoodbyeDPI-Uninstall-",StagePrefix="GoodbyeDPI-Setup-";
+  static bool IsOwnFolder(string dir,string prefix) { Guid id; string name=Path.GetFileName(dir.TrimEnd('\\')); return name.StartsWith(prefix,StringComparison.Ordinal) && Guid.TryParseExact(name.Substring(prefix.Length),"N",out id); }
+  static string NewTempFolder(string prefix) { string dir=Path.Combine(Path.GetTempPath(),prefix+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); return dir; }
+  static void RelaunchFromTemp(string arguments) {
+   RemoveOldCopies(); string dir=NewTempFolder(UninstallPrefix);
+   Process.Start(new ProcessStartInfo(CopySelf(dir),arguments) { UseShellExecute=false,WorkingDirectory=dir }).Dispose();
   }
-  static void DeleteSelfLater() {
+  // The temporary uninstaller cannot delete itself while it runs. Windows removes it at the next restart, the documented
+  // way for installers; this needs administrator rights, so the elevated step asks for it. Nothing is left to wait for, so it is not a required restart.
+  static void ScheduleOwnCopyRemoval() {
    string exe=Application.ExecutablePath,dir=Path.GetDirectoryName(exe);
-   if(!Path.GetFullPath(dir).StartsWith(Path.GetFullPath(Path.GetTempPath()),StringComparison.OrdinalIgnoreCase)) return;
-   Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/d /c ping -n 3 127.0.0.1 >nul & del /f /q \""+exe+"\" \""+exe+".config\" & rmdir \""+dir+"\"") { UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetTempPath() }).Dispose();
+   if(!IsOwnFolder(dir,UninstallPrefix)) return;
+   foreach(string path in new[]{exe,exe+".config",dir}) if((File.Exists(path) || Directory.Exists(path)) && !MoveFileEx(path,null,4)) AppInfo.Log("Geçici kopya için silme planlanamadı: "+path);
   }
+  // Copies left by a cancelled uninstall. One that is still running is locked and stays.
+  static void RemoveOldCopies() {
+   try {
+    foreach(string dir in Directory.GetDirectories(Path.GetTempPath(),UninstallPrefix+"*")) {
+     if(!IsOwnFolder(dir,UninstallPrefix) || (File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0) continue;
+     try { foreach(string name in new[]{"GoodbyeDPI.Tray.exe","GoodbyeDPI.Tray.exe.config"}) File.Delete(Path.Combine(dir,name)); Directory.Delete(dir); } catch(IOException) { } catch(UnauthorizedAccessException) { }
+    }
+   } catch(IOException) { } catch(UnauthorizedAccessException) { }
+  }
+  // The administrator's session does not see mapped or network drives; only a setup started from one needs a local copy.
+  static bool OnLocalDisk(string path) { try { return new DriveInfo(Path.GetPathRoot(path)).DriveType==DriveType.Fixed; } catch(ArgumentException) { return false; } }
+  // A silent run tells its elevated step to log failures instead of showing a window nobody may be there to close.
+  static bool silentRun;
   internal static int Elevate(bool remove,bool replaceForeign,string location,IProgress<Tuple<int,string>> progress) {
-   // UAC cannot always see a mapped/shared source drive. Use a local copy.
-   string stageDir=Path.Combine(Path.GetTempPath(),"GoodbyeDPI-Setup-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(stageDir);
-   string executable=CopySelf(stageDir);
-   string progressFile=Path.Combine(stageDir,"progress.txt");
-   try { using(var p=Process.Start(new ProcessStartInfo(executable,(remove?"--remove-elevated":"--install-elevated")+(replaceForeign?" --replace-foreign":"")+(location!=null?" --location \""+location+"\"":"")+" --report-progress") { UseShellExecute=true,Verb="runas",WorkingDirectory=stageDir })) {
-    int last=-1;
-    do { try { string[] lines=File.ReadAllLines(progressFile); int value; if(lines.Length==2 && Int32.TryParse(lines[0],out value) && value>last && value>=0 && value<=95) { last=value; progress.Report(Tuple.Create(value,lines[1])); } } catch(IOException) { } catch(UnauthorizedAccessException) { } } while(!p.WaitForExit(100));
-    return p.ExitCode;
-   } }
-   finally { try { File.Delete(progressFile); File.Delete(executable); File.Delete(executable+".config"); Directory.Delete(stageDir); } catch {} }
+   string stageDir=NewTempFolder(StagePrefix),progressFile=Path.Combine(stageDir,"progress.txt"),copy=null;
+   string arguments=(remove?"--remove-elevated":"--install-elevated")+(replaceForeign?" --replace-foreign":"")+(location!=null?" --location \""+location+"\"":"")+" --report-progress \""+stageDir+"\""+(silentRun?" --quiet":"");
+   try {
+    Process started;
+    if(!OnLocalDisk(Application.ExecutablePath)) started=StartElevated(copy=CopySelf(stageDir),arguments,stageDir);
+    else try { started=StartElevated(Application.ExecutablePath,arguments,stageDir); }
+    // A drive letter made with subst looks local but is missing for the administrator (file or path not found).
+    catch(System.ComponentModel.Win32Exception ex) { if(ex.NativeErrorCode!=2 && ex.NativeErrorCode!=3) throw; started=StartElevated(copy=CopySelf(stageDir),arguments,stageDir); }
+    using(var p=started) {
+     int last=-1;
+     do { try { string[] lines=File.ReadAllLines(progressFile); int value; if(lines.Length==2 && Int32.TryParse(lines[0],out value) && value>last && value>=0 && value<=95) { last=value; progress.Report(Tuple.Create(value,lines[1])); } } catch(IOException) { } catch(UnauthorizedAccessException) { } } while(!p.WaitForExit(100));
+     return p.ExitCode;
+    }
+   }
+   finally { try { File.Delete(progressFile); if(copy!=null) { File.Delete(copy); File.Delete(copy+".config"); } Directory.Delete(stageDir); } catch {} }
   }
+  static Process StartElevated(string executable,string arguments,string dir) { return Process.Start(new ProcessStartInfo(executable,arguments) { UseShellExecute=true,Verb="runas",WorkingDirectory=dir }); }
   [STAThread] internal static int Main(string[] args) {
    Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
    try {
     if(args.Length==1 && (args[0]=="--user-install" || args[0]=="--user-update" || args[0]=="--user-remove")) { UserSetup(args[0]=="--user-remove",args[0]=="--user-update"); return 0; }
     if(args.Length>=1 && (args[0]=="--install-elevated" || args[0]=="--remove-elevated")) {
-     reportProgress=Array.IndexOf(args,"--report-progress")>=0;
+     int report=Array.IndexOf(args,"--report-progress");
+     if(report>=0 && report+1<args.Length && IsOwnFolder(args[report+1],StagePrefix)) progressPath=Path.Combine(args[report+1],"progress.txt");
      if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) throw new UnauthorizedAccessException(L.T("Yönetici izni gerekiyor."));
      // A chosen folder only counts for a first install; an existing installation stays where it is.
      int at=Array.IndexOf(args,"--location");
@@ -325,17 +424,17 @@ namespace GoodbyeTray {
       string problem=CheckLocation(args[at+1]); if(problem!=null) throw new InvalidOperationException(problem);
       Program.InstallDir=args[at+1];
      }
-     bool created; using(var mutex=new Mutex(true,@"Global\GoodbyeDPI.Tray.Setup",out created)) { if(!created) throw new InvalidOperationException(L.T("Başka bir kurulum işlemi devam ediyor.")); if(args[0]=="--install-elevated") Install(Array.IndexOf(args,"--replace-foreign")>=0); else Uninstall(); } return RebootRequired?3010:0;
+     bool created; using(var mutex=new Mutex(true,@"Global\GoodbyeDPI.Tray.Setup",out created)) { if(!created) throw new InvalidOperationException(L.T("Başka bir kurulum işlemi devam ediyor.")); if(args[0]=="--install-elevated") Install(Array.IndexOf(args,"--replace-foreign")>=0); else { Uninstall(); ScheduleOwnCopyRemoval(); } } return RebootRequired?3010:0;
     }
     if(args.Length==2 && args[0]=="--preview") { using(var form=new SetupForm(false)) { form.Show(); Application.DoEvents(); using(var bitmap=new Bitmap(form.Width,form.Height)) { form.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size)); bitmap.Save(args[1]); } } return 0; }
     bool remove=args.Length>=1 && args[0]=="--uninstall";
+    if(!remove) RequireMatchingWindows();
     if(Array.IndexOf(args,"--silent")>=0) return Silent(remove,args);
-    if(remove && args.Length==1 && InsideInstallDir(Application.ExecutablePath)) { RelaunchFromTemp(); return 0; }
+    if(remove && args.Length==1 && InsideInstallDir(Application.ExecutablePath)) { RelaunchFromTemp("--uninstall --temporary"); return 0; }
     // Picking another language on the first page rebuilds the window in that language.
     while(true) { using(var form=new SetupForm(remove)) { Application.Run(form); if(!form.LanguageChanged) break; } }
-    if(Array.IndexOf(args,"--temporary")>=0) DeleteSelfLater();
     return 0;
-   } catch(Exception ex) { string message=Stage+"\n"+ex.Message+L.T("\nGünlük: ")+AppInfo.LogPath; AppInfo.Log(message+"\n"+ex); if(Array.IndexOf(args,"--quiet")<0) AppMessage.Show(message,"GoodbyeDPI Kurulum",MessageBoxButtons.OK,MessageBoxIcon.Error); return 1; }
+   } catch(Exception ex) { string message=Stage+"\n"+ex.Message+L.T("\nGünlük: ")+AppInfo.LogPath; AppInfo.Log(message+"\n"+ex); if(Array.IndexOf(args,"--quiet")<0 && Array.IndexOf(args,"--silent")<0) AppMessage.Show(message,"GoodbyeDPI Kurulum",MessageBoxButtons.OK,MessageBoxIcon.Error); return 1; }
   }
  }
  // Thin rounded progress track in the theme colors.
@@ -362,7 +461,7 @@ namespace GoodbyeTray {
    using(var path=SoftButton.RoundF(bounds,Height)) {
     using(var brush=new SolidBrush(ForeColor)) g.FillPath(brush,path);
     if(working && Motion.Enabled) {
-     float band=Math.Max(40,Width/5f), x=-band+((now%1600)/1600f)*(Width+band*2);
+     float band=Math.Max(40,Width/5f), x=-band+(((now&Int32.MaxValue)%1600)/1600f)*(Width+band*2);
      var light=new RectangleF(x,0,band,Height);
      using(var glow=new System.Drawing.Drawing2D.LinearGradientBrush(light,Color.Transparent,Color.Transparent,0f)) {
       var blend=new System.Drawing.Drawing2D.ColorBlend { Colors=new[]{Color.FromArgb(0,255,255,255),Color.FromArgb(90,255,255,255),Color.FromArgb(0,255,255,255)},Positions=new[]{0f,0.5f,1f} };
@@ -400,7 +499,8 @@ namespace GoodbyeTray {
   readonly SoftCheck consent=new SoftCheck();
   Color line;
   // A folder picked for a first install; null keeps Program Files.
-  string chosenLocation;
+  // Static: picking another language rebuilds the window and must not lose it.
+  static string chosenLocation;
   // A first install offers the language before anything else; the choice stays offered for the rest of this setup.
   static bool languageOffered;
   internal bool LanguageChanged;
@@ -434,9 +534,9 @@ namespace GoodbyeTray {
    Color accent=contrast?SystemColors.Highlight:AppPalette.Accent, accentInk=contrast?SystemColors.HighlightText:AppPalette.AccentInk; line=contrast?SystemColors.WindowText:AppPalette.Border(dark);
    int width=remove?560:600, height=remove?380:600, bottom=height-72;
    Text=remove?L.T("GoodbyeDPI — Kaldır"):L.T("GoodbyeDPI — Kurulum"); ClientSize=new Size(width,height); FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false; MinimizeBox=true; StartPosition=FormStartPosition.CenterScreen;
-   Font=new Font(Fonts.Ui,10); BackColor=background; ForeColor=text; Icon=Program.AppIcon; DoubleBuffered=true;
+   Font=new Font(Fonts.Ui,10); AutoScaleMode=AutoScaleMode.Dpi; BackColor=background; ForeColor=text; Icon=Program.AppIcon; DoubleBuffered=true;
    // Header: icon, name and version.
-   var logo=new Panel { Bounds=new Rectangle(30,26,52,52),BackColor=background }; logo.Paint+=delegate(object sender,PaintEventArgs e) { e.Graphics.DrawImageUnscaled(Program.Logo(52),0,0); }; Controls.Add(logo);
+   var logo=new Panel { Bounds=new Rectangle(30,26,52,52),BackColor=background }; logo.Paint+=delegate(object sender,PaintEventArgs e) { e.Graphics.DrawImage(Program.Logo(logo.Width),0,0,logo.Width,logo.Height); }; Controls.Add(logo);
    Controls.Add(new Label { Text="GoodbyeDPI Tray",Font=new Font(Fonts.Ui,19,FontStyle.Bold),Bounds=new Rectangle(94,24,width-124,38),ForeColor=text });
    Controls.Add(new Label { Text=L.T("Sürüm ")+AppInfo.Version+L.T("  ·  Geliştirici: Furkan"),Bounds=new Rectangle(96,62,width-126,22),ForeColor=muted,Font=new Font(Fonts.Ui,9.5f) });
    // Language: on a first install (no language saved yet) a pill in the header, like the main window's, with the flag
@@ -445,7 +545,7 @@ namespace GoodbyeTray {
     languageOffered=true;
     int current=Math.Max(0,Array.IndexOf(L.Codes,L.Current));
     var language=new SoftButton { Text=L.Names[current],Glyph="flag",FlagCode=L.Codes[current],BackColor=background,Fill=surface,Ink=text,Edge=line,Circle=true,AccessibleName=L.T("Dil") };
-    language.Width=TextRenderer.MeasureText(language.Text,Font).Width+60; language.Height=36; language.Location=new Point(width-30-language.Width,32); Controls.Add(language); language.BringToFront();
+    language.Width=(int)(TextRenderer.MeasureText(language.Text,Font).Width/Math.Max(1f,DeviceDpi/96f))+60; language.Height=36; language.Location=new Point(width-30-language.Width,32); Controls.Add(language); language.BringToFront();
     var menu=new ContextMenuStrip { ShowImageMargin=true,ShowCheckMargin=false };
     for(int i=0;i<L.Codes.Length;i++) {
      string code=L.Codes[i];
@@ -472,7 +572,7 @@ namespace GoodbyeTray {
       if(busy || completed) return;
       using(var picker=new FolderBrowserDialog { Description=L.T("GoodbyeDPI Tray'in kurulacağı klasörü seç. Seçtiğin yerde \"GoodbyeDPI Tray\" klasörü açılır."),ShowNewFolderButton=true,SelectedPath=Path.GetDirectoryName(Program.InstallDir) }) {
        if(picker.ShowDialog(this)!=DialogResult.OK) return;
-       string picked=picker.SelectedPath.TrimEnd('\\');
+       string picked=picker.SelectedPath; if(picked.Length>3) picked=picked.TrimEnd('\\'); // "D:\" keeps its backslash
        string target=String.Equals(Path.GetFileName(picked),"GoodbyeDPI Tray",StringComparison.OrdinalIgnoreCase)?picked:Path.Combine(picked,"GoodbyeDPI Tray");
        string problem=Setup.CheckLocation(target);
        if(problem!=null) { AppMessage.Show(this,problem,L.T("Kurulum konumu"),MessageBoxButtons.OK,MessageBoxIcon.Warning); return; }
@@ -496,13 +596,14 @@ namespace GoodbyeTray {
    progressBar.Bounds=new Rectangle(32,barTop+32,width-64,8); progressBar.BackColor=background; progressBar.Track=line; progressBar.ForeColor=accent; progressBar.Style=ProgressBarStyle.Continuous; working.Controls.Add(progressBar);
    progressBar.Visible=false; percentage.Visible=false;
    // Bottom bar: a divider, the developer link and the buttons on the right.
-   Paint+=delegate(object sender,PaintEventArgs e) { using(var pen=new Pen(line)) e.Graphics.DrawLine(pen,0,bottom-8,width,bottom-8); };
+   Paint+=delegate(object sender,PaintEventArgs e) { int y=(int)Math.Round((bottom-8)*Math.Max(1f,DeviceDpi/96f)); using(var pen=new Pen(line)) e.Graphics.DrawLine(pen,0,y,ClientSize.Width,y); };
    if(!remove) { var developer=ProjectLinks.Create("github.com/trfurkan",AppInfo.DeveloperUrl,contrast?SystemColors.HotTrack:dark?AppPalette.Mint:AppPalette.Accent,true); developer.Bounds=new Rectangle(30,bottom+10,220,32); Controls.Add(developer); }
    start.Text=remove?L.T("Kaldır"):wasInstalled?L.T("Güncelle"):L.T("Kur"); start.Bounds=new Rectangle(width-30-140,bottom+6,140,40); Controls.Add(start);
    open.Text=L.T("GoodbyeDPI'ı aç"); open.Bounds=start.Bounds; open.Visible=false; Controls.Add(open);
    cancel.Text=L.T("Vazgeç"); cancel.Bounds=new Rectangle(start.Left-12-120,bottom+6,120,40); cancel.Click+=delegate { Close(); }; Controls.Add(cancel); CancelButton=cancel; AcceptButton=start;
    foreach(var button in new[]{start,open,cancel}) { bool primary=button!=cancel; button.BackColor=background; button.Fill=primary?accent:surface; button.Ink=primary?accentInk:text; button.Edge=primary?accent:line; }
    if(!remove) { start.Enabled=false; consent.CheckedChanged+=delegate { start.Enabled=consent.Checked && !busy && !completed; consent.Invalidate(); }; }
+   DialogKit.FitScreen(this);
    HandleCreated+=delegate { WindowsIntegration.ThemeCaption(this,dark,background,text); };
    FormClosing+=delegate(object sender,FormClosingEventArgs e) { if(busy) e.Cancel=true; };
    open.Click+=delegate {
@@ -511,6 +612,11 @@ namespace GoodbyeTray {
    };
    start.Click+=async delegate {
     if(busy || completed || (!remove && !consent.Checked)) return;
+    if(!remove && wasInstalled) {
+     // Installed by an earlier version into a folder that is not safe; the update itself cannot move it.
+     string unsafeParent=Setup.ReplaceableParent(Program.InstallDir);
+     if(unsafeParent!=null && AppMessage.Show(this,L.T("GoodbyeDPI Tray'in kurulu olduğu yer güvenli değil. Yönetici olmayan kullanıcılar şu klasörü değiştirebiliyor: ")+unsafeParent+L.T("\n\nBu yolla bilgisayarda yönetici hakları elde edilebilir. Uygulamayı kaldırıp Program Files'a yeniden kurman önerilir; ayarların sıfırlanır.\n\nYine de burada güncellensin mi?"),L.T("Kurulum konumu"),MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+    }
     bool replaceForeign=false;
     if(!remove && Program.ForeignProfile()>=0) {
      if(AppMessage.Show(this,L.T("Bilgisayarda daha önce kurulmuş başka bir GoodbyeDPI hizmeti var:\n\n")+Program.ServicePath()+L.T("\n\nBu hizmeti GoodbyeDPI Tray'e devredelim mi? Eski hizmet durdurulur ve artık bu uygulama yönetir. Eski klasörü sonra silebilirsin."),"GoodbyeDPI Kurulum",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button1)!=DialogResult.Yes) return;
@@ -533,7 +639,7 @@ namespace GoodbyeTray {
      }
      ShowCompletion(remove,code==3010);
     } catch(System.ComponentModel.Win32Exception ex) {
-     if(ex.NativeErrorCode==1223) ShowFailure(L.T("İzin verilmedi"),L.T("Windows izni onaylanmadı, hiçbir şey değişmedi."),"Tekrar denersen izni onaylaman yeterli.");
+     if(ex.NativeErrorCode==1223) ShowFailure(L.T("İzin verilmedi"),L.T("Windows izni onaylanmadı, hiçbir şey değişmedi."),L.T("Tekrar denersen izni onaylaman yeterli."));
      else ShowFailure(L.T("İşlem tamamlanamadı"),ex.Message,L.T("Tekrar dene."));
     } catch(Exception ex) { ShowFailure(L.T("İşlem tamamlanamadı"),ex.Message,L.T("Sorunu giderip tekrar dene.")); }
     finally { busy=false; cancel.Enabled=true; start.Enabled=!completed; }

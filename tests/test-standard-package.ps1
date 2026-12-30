@@ -21,6 +21,16 @@ foreach($path in @($null,'"C:\foreign\app.exe" --engine-service 9')) {
 $setup=[Reflection.Assembly]::LoadFile((Join-Path $root 'dist/GoodbyeDPI-Installer.exe'))
 $files=$setup.GetType('GoodbyeTray.Setup').GetField('Files',$flags).GetValue($null)
 foreach($file in $files) { if($setup.GetManifestResourceNames() -notcontains "payload/$file") { throw "Missing $file" } }
+# The main installer carries both engines, the 32-bit one only what 32-bit Windows needs.
+$setup32=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $root 'dist/GoodbyeDPI-32bit-Installer.exe')))
+foreach($case in @(@($setup,$true),@($setup32,$false))) {
+ $type=$case[0].GetType('GoodbyeTray.Setup')
+ $want=@($type.GetMethod('FilesFor',$flags).Invoke($null,[object[]]@($case[1])) | ForEach-Object { "payload/$_" } | Sort-Object)
+ $have=@($case[0].GetManifestResourceNames() | Where-Object { $_ -like 'payload/*' } | Sort-Object)
+ if(($want -join '|') -ne ($have -join '|')) { throw "Wrong payload, 64 bit: $($case[1])" }
+ if($type.GetProperty('Only32Bit',$flags).GetValue($null) -eq $case[1]) { throw 'Installer kind not recognized' }
+}
+if(@($setup32.GetManifestResourceNames() | Where-Object { $_ -match 'x86_64|WinDivert64' }).Count) { throw '64-bit files in the 32-bit installer' }
 Add-Type -AssemblyName System.Windows.Forms
 $form=[Activator]::CreateInstance($asm.GetType('GoodbyeTray.MainForm'),[object[]]@($false))
 try {

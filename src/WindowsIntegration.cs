@@ -381,10 +381,13 @@ namespace GoodbyeTray {
     string extra=i==0?" "+L.T("(önerilen)"):""; var extraFont=Fonts.Get(Fonts.Ui.Name,9f);
     int textWidth=TextRenderer.MeasureText(g,labels[i],font,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width, icon=S(16), gap=S(8);
     int extraWidth=extra.Length==0?0:TextRenderer.MeasureText(g,extra,extraFont,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width+S(3);
+    // Longer translations: first the "(recommended)" goes, then the name is cut, so nothing runs into the other half.
+    int room=half.Width-S(6); if(icon+gap+textWidth+extraWidth>room) extraWidth=0;
+    if(icon+gap+textWidth>room) textWidth=Math.Max(0,room-icon-gap);
     int x=half.X+(half.Width-icon-gap-textWidth-extraWidth)/2;
     if(extraWidth>0) TextRenderer.DrawText(g,extra,extraFont,new Rectangle(x+icon+gap+textWidth+S(3),half.Y,extraWidth,half.Height),Motion.Mix(chosen>0.5f?Accent:Surface,ink,0.8f),TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
     TextRenderer.DrawText(g,icons[i],glyphs,new Rectangle(x,half.Y,icon,half.Height),ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
-    TextRenderer.DrawText(g,labels[i],font,new Rectangle(x+icon+gap,half.Y,textWidth+S(2),half.Height),ink,TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
+    TextRenderer.DrawText(g,labels[i],font,new Rectangle(x+icon+gap,half.Y,textWidth+S(2),half.Height),ink,TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
    }
   }
  }
@@ -561,23 +564,26 @@ namespace GoodbyeTray {
   protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e) { if(!Modern) base.OnRenderItemImage(e); }
   protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor=!e.Item.Enabled?SystemColors.GrayText:SystemInformation.HighContrast && e.Item.Selected?SystemColors.HighlightText:foreground; base.OnRenderArrow(e); }
   protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e) { int inset=Modern?8:12; using(var pen=new Pen(border)) e.Graphics.DrawLine(pen,inset,e.Item.Height/2,e.Item.Width-inset,e.Item.Height/2); }
+  // Sizes in the drawing code are written at 100 %; the menu's own screen scale grows them with the text.
+  protected static int Px(ToolStrip strip,int px) { return (int)Math.Round(px*Math.Max(1f,strip.DeviceDpi/96f)); }
   // Draws a row of a Modern menu: icon column, name, optional muted description, and the check on the right.
   protected void DrawModernRow(ToolStripItemTextRenderEventArgs e,Action<Graphics,Rectangle,Color> icon) {
+   Func<int,int> s=delegate(int px) { return Px(e.ToolStrip,px); };
    var g=e.Graphics; var item=e.Item as ToolStripMenuItem; g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
    bool selected=e.Item.Selected && e.Item.Enabled, chosen=item!=null && item.Checked, find=Convert.ToString(e.Item.Tag)=="accent";
    Color ink=!e.Item.Enabled?Blend(foreground,background,0.45f):SystemInformation.HighContrast && selected?SystemColors.HighlightText:find?accent:foreground;
-   string hint=e.Item.AccessibleDescription; bool twoLines=!String.IsNullOrEmpty(hint) && e.Item.Height>=50;
-   int width=Math.Min(e.Item.Width,e.ToolStrip.ClientSize.Width), x=12, top=twoLines?8:0, line=twoLines?22:e.Item.Height;
-   var iconBox=new Rectangle(x,top+(line-18)/2,18,18);
+   string hint=e.Item.AccessibleDescription; bool twoLines=!String.IsNullOrEmpty(hint) && e.Item.Height>=s(50);
+   int width=Math.Min(e.Item.Width,e.ToolStrip.ClientSize.Width), x=s(12), top=twoLines?s(8):0, line=twoLines?s(22):e.Item.Height;
+   var iconBox=new Rectangle(x,top+(line-s(18))/2,s(18),s(18));
    bool hasIcon=icon!=null || e.Item.Image!=null || find;
    if(icon!=null) icon(g,iconBox,ink);
    else if(e.Item.Image!=null) { g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(e.Item.Image,iconBox); }
-   else if(find) using(var pen=new Pen(ink,1.7f) { StartCap=System.Drawing.Drawing2D.LineCap.Round,EndCap=System.Drawing.Drawing2D.LineCap.Round }) { g.DrawEllipse(pen,iconBox.X+1,iconBox.Y+1,11,11); g.DrawLine(pen,iconBox.X+11,iconBox.Y+11,iconBox.Right-1,iconBox.Bottom-1); }
-   int textX=hasIcon?x+30:x+4, checkSpace=28, textWidth=Math.Max(1,width-textX-checkSpace);
+   else if(find) using(var pen=new Pen(ink,1.7f) { StartCap=System.Drawing.Drawing2D.LineCap.Round,EndCap=System.Drawing.Drawing2D.LineCap.Round }) { g.DrawEllipse(pen,iconBox.X+1,iconBox.Y+1,s(11),s(11)); g.DrawLine(pen,iconBox.X+s(11),iconBox.Y+s(11),iconBox.Right-1,iconBox.Bottom-1); }
+   int textX=x+s(hasIcon?30:4), checkSpace=s(28), textWidth=Math.Max(1,width-textX-checkSpace);
    var font=chosen || find?Fonts.Get(e.TextFont,FontStyle.Bold):e.TextFont;
    TextRenderer.DrawText(g,e.Text,font,new Rectangle(textX,top,textWidth,line),ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
-   if(twoLines) TextRenderer.DrawText(g,hint,Fonts.Get(e.TextFont.FontFamily,8.5f),new Rectangle(textX,top+line,textWidth+checkSpace-8,e.Item.Height-top-line-4),SystemInformation.HighContrast && selected?SystemColors.HighlightText:muted,TextFormatFlags.Left|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix);
-   if(chosen) { int cx=width-22, cy=top+line/2; using(var pen=new Pen(SystemInformation.HighContrast && selected?SystemColors.HighlightText:accent,2f) { StartCap=System.Drawing.Drawing2D.LineCap.Round,EndCap=System.Drawing.Drawing2D.LineCap.Round,LineJoin=System.Drawing.Drawing2D.LineJoin.Round }) g.DrawLines(pen,new[]{new PointF(cx-5,cy),new PointF(cx-1.5f,cy+3.5f),new PointF(cx+5,cy-4)}); }
+   if(twoLines) TextRenderer.DrawText(g,hint,Fonts.Get(e.TextFont.FontFamily,8.5f),new Rectangle(textX,top+line,textWidth+checkSpace-s(8),e.Item.Height-top-line-s(4)),SystemInformation.HighContrast && selected?SystemColors.HighlightText:muted,TextFormatFlags.Left|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix);
+   if(chosen) { float cx=width-s(22), cy=top+line/2, u=s(100)/100f; using(var pen=new Pen(SystemInformation.HighContrast && selected?SystemColors.HighlightText:accent,2f) { StartCap=System.Drawing.Drawing2D.LineCap.Round,EndCap=System.Drawing.Drawing2D.LineCap.Round,LineJoin=System.Drawing.Drawing2D.LineJoin.Round }) g.DrawLines(pen,new[]{new PointF(cx-5*u,cy),new PointF(cx-1.5f*u,cy+3.5f*u),new PointF(cx+5*u,cy-4*u)}); }
   }
   protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) {
    if(Modern && e.Item is ToolStripMenuItem) { DrawModernRow(e,null); return; }

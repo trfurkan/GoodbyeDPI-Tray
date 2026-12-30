@@ -1,0 +1,40 @@
+[Unit]
+Description=GoodbyeDPI Tray engine
+Documentation=https://github.com/trfurkan/GoodbyeDPI-Tray
+After=network.target nftables.service
+Wants=network.target
+
+[Service]
+# "+" runs with full rights: it loads the firewall rules. The engine itself gets only what it needs.
+ExecStartPre=+/usr/bin/gdpi _prepare
+EnvironmentFile=-/run/goodbyedpi-tray/options
+ExecStart=/usr/lib/goodbyedpi-tray/goodbyedpi-engine $ENGINE_OPTIONS
+ExecStopPost=+/usr/bin/gdpi _cleanup
+Restart=on-failure
+RestartSec=2
+
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

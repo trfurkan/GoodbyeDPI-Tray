@@ -41,11 +41,11 @@ namespace GoodbyeTray {
     finally { CloseHandle(snapshot); }
     var services=Services();
     for(int step=0,current=engine;step<5 && current>4;step++) {
-     string[] service;
+     string[] service; string file; files.TryGetValue(current,out file);
+     // A shared host above the engine (Task Scheduler's svchost) carries unrelated services; it does not own the engine.
+     if(step>0 && file!=null && Array.Exists(Stops,s => s.Equals(file,StringComparison.OrdinalIgnoreCase))) break;
      if(services.TryGetValue(current,out service)) return new Owner { Name=service[1],Service=service[0],Ours=step>0 && String.Equals(service[0],Program.ServiceName,StringComparison.OrdinalIgnoreCase) };
-     string file; files.TryGetValue(current,out file);
      if(step>0 && file!=null) {
-      if(Array.Exists(Stops,s => s.Equals(file,StringComparison.OrdinalIgnoreCase))) break;
       // Above a script shell sits whatever opened it (Explorer, a terminal), which is not the tool itself.
       if(Array.Exists(Scripts,s => s.Equals(file,StringComparison.OrdinalIgnoreCase))) return new Owner { Name=L.T("bir komut dosyası (.bat/.cmd)"),Script=true };
       return new Owner { Name=Describe(current,file) };
@@ -114,6 +114,8 @@ namespace GoodbyeTray {
   // the site is blocked. A 1600 byte limit covers a full segment. The value needs "=": the option's argument is optional.
   const string Hello=" --max-payload=1600";
   internal static readonly string[] Args = {"-5 --set-ttl 5" + Hello + Dns, "--set-ttl 3", "-5" + Hello, "--set-ttl 3" + Dns, "-5" + Hello + Dns, "-9" + Hello + Dns, "-9" + Hello};
+  // The same profile as releases before 1.26.12.10 and GoodbyeDPI's own scripts write it, without the larger payload limit.
+  static string OldArgs(int profile) { return Args[profile].Replace(Hello,""); }
   internal static int UpgradeProfile(int profile) { return profile>=0 && profile<Args.Length?profile:0; }
   internal static string MotorName(int profile) { return "GoodbyeDPI"; }
   // GoodbyeDPI profiles are shown in the order worth trying, each with DNS first. The ids themselves never change (see above).
@@ -168,9 +170,10 @@ namespace GoodbyeTray {
   internal static string ServicePath() { using(var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\GoodbyeDPI")) { string path = key == null ? null : Convert.ToString(key.GetValue("ImagePath", null)); return String.IsNullOrWhiteSpace(path) ? null : path; } }
   internal static int OwnedProfile() { return OwnedProfileFromPath(ServicePath()); }
   internal static int Profile() { int profile=OwnedProfile(); return profile<Args.Length?profile:-1; }
-  internal static int OwnedProfileFromPath(string path) { if(path==null) return -1; for(int i=0;i<KnownIds;i++) if(String.Equals(path,Binary(i),StringComparison.OrdinalIgnoreCase) || String.Equals(path,LegacyBinary(i),StringComparison.OrdinalIgnoreCase)) return i; return -1; }
+  internal static int OwnedProfileFromPath(string path) { if(path==null) return -1; for(int i=0;i<KnownIds;i++) if(String.Equals(path,Binary(i),StringComparison.OrdinalIgnoreCase) || String.Equals(path,LegacyBinary(i),StringComparison.OrdinalIgnoreCase) || i<ProfileCount && String.Equals(path,"\""+Engine+"\" "+OldArgs(i),StringComparison.OrdinalIgnoreCase)) return i; return -1; }
   // Another GoodbyeDPI service (e.g. GoodbyeDPI-Turkey's service_install script). Returns the matching profile so a takeover keeps the user's choice.
-  internal static int ForeignProfile() { string path = ServicePath(); if(path == null || OwnedProfile() >= 0) return -1; for(int i=0;i<ProfileCount;i++) if(path.EndsWith(" "+Args[i],StringComparison.OrdinalIgnoreCase)) return i; return 0; }
+  internal static int ForeignProfile() { string path = ServicePath(); return path == null || OwnedProfile() >= 0?-1:ForeignProfileFromPath(path); }
+  internal static int ForeignProfileFromPath(string path) { for(int i=0;i<ProfileCount;i++) if(path.EndsWith(" "+Args[i],StringComparison.OrdinalIgnoreCase) || path.EndsWith(" "+OldArgs(i),StringComparison.OrdinalIgnoreCase)) return i; return 0; }
   internal static void RequireOwned() { if(OwnedProfile()<0) { string path = ServicePath(); throw new InvalidOperationException(path == null ? L.T("Bu uygulamanın hizmeti bulunamadı. GoodbyeDPI-Installer.exe ile kur ya da onar.") : L.T("Bilgisayarda başka bir GoodbyeDPI hizmeti var, ona dokunulmadı. Önce onu kaldır, sonra tekrar dene.\nHizmetin yolu: ") + path); } }
   internal static void Sc(string args) {
    using(var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"sc.exe"), args) { UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true, RedirectStandardError=true })) {

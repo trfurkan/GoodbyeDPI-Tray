@@ -41,7 +41,8 @@ namespace GoodbyeTray {
   // Both run only on hover or click, so an idle window costs nothing.
   readonly Tween draw,turn;
   float HoverAmount { get { return Math.Max(0,Math.Min(1,tint.Value/12f)); } }
-  protected override void OnClick(EventArgs e) { if(Glyph=="restart") { turn.Jump(0); turn.To(1,650); } base.OnClick(e); }
+  // WinForms raises Click for every mouse button; only the left one presses.
+  protected override void OnClick(EventArgs e) { var mouse=e as MouseEventArgs; if(mouse!=null && mouse.Button!=MouseButtons.Left) return; if(Glyph=="restart") { turn.Jump(0); turn.To(1,650); } base.OnClick(e); }
   void Ease() { tint.To(Enabled && pressed?25:Enabled && hovered?12:0,pressed?70:160); sink.To(Enabled && pressed?1:0,pressed?70:220); }
   public DialogResult DialogResult { get; set; }
   public void NotifyDefault(bool value) { Invalidate(); }
@@ -175,7 +176,7 @@ namespace GoodbyeTray {
    // WinForms dismissal/focus processing has finished; do not dispose there.
    while(menu.Items.Count>0) { var old=menu.Items[0]; menu.Items.RemoveAt(0); old.Dispose(); }
    // The menu is as wide as the picker, with roomy rows and rounded corners.
-   int width=Math.Max(Width,220);
+   int width=Math.Max((int)Math.Round(Width*96f/DeviceDpi),220); // Prepare takes it at 100 %
    for(int i=0;i<Items.Count;i++) { int index=i; var item=new ToolStripMenuItem(Items[i]) { Checked=i==selected,ToolTipText=Describe==null?null:Describe(i) }; item.Click+=delegate { SelectedIndex=index; if(Picked!=null) Picked(this,EventArgs.Empty); }; menu.Items.Add(item); }
    if(Extra!=null) {
     menu.Items.Add(new ToolStripSeparator());
@@ -224,7 +225,7 @@ namespace GoodbyeTray {
   protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
   protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
   protected override bool IsInputKey(Keys keyData) { return keyData==Keys.Up || keyData==Keys.Down || keyData==Keys.Home || keyData==Keys.End || keyData==Keys.PageUp || keyData==Keys.PageDown || base.IsInputKey(keyData); }
-  protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if(e.KeyCode==Keys.Down) ScrollTo(offset+Font.Height); else if(e.KeyCode==Keys.Up) ScrollTo(offset-Font.Height); else if(e.KeyCode==Keys.PageDown) ScrollTo(offset+ViewHeight); else if(e.KeyCode==Keys.PageUp) ScrollTo(offset-ViewHeight); else if(e.KeyCode==Keys.Home) ScrollTo(0); else if(e.KeyCode==Keys.End) ScrollTo(Limit); else if(e.Control && e.KeyCode==Keys.C) { try { Clipboard.SetText(Text); } catch(System.Runtime.InteropServices.ExternalException) {} } else return; e.Handled=true; e.SuppressKeyPress=true; }
+  protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if(e.KeyCode==Keys.Down) ScrollTo(offset+Font.Height); else if(e.KeyCode==Keys.Up) ScrollTo(offset-Font.Height); else if(e.KeyCode==Keys.PageDown) ScrollTo(offset+ViewHeight); else if(e.KeyCode==Keys.PageUp) ScrollTo(offset-ViewHeight); else if(e.KeyCode==Keys.Home) ScrollTo(0); else if(e.KeyCode==Keys.End) ScrollTo(Limit); else if(e.Control && e.KeyCode==Keys.C) { try { if(Text.Length>0) Clipboard.SetText(Text); } catch(System.Runtime.InteropServices.ExternalException) {} } else return; e.Handled=true; e.SuppressKeyPress=true; }
  }
  class BufferedLayout : TableLayoutPanel { public BufferedLayout() { DoubleBuffered=true; } }
  // Lets the mouse through to the window beneath, so empty parts of the title bar act as the caption.
@@ -261,6 +262,7 @@ namespace GoodbyeTray {
   protected override void OnMouseLeave(EventArgs e) { hot=down=false; Invalidate(); base.OnMouseLeave(e); }
   protected override void OnMouseDown(MouseEventArgs e) { if(e.Button==MouseButtons.Left) { down=true; Invalidate(); } base.OnMouseDown(e); }
   protected override void OnMouseUp(MouseEventArgs e) { down=false; Invalidate(); base.OnMouseUp(e); }
+  protected override void OnClick(EventArgs e) { var mouse=e as MouseEventArgs; if(mouse!=null && mouse.Button!=MouseButtons.Left) return; base.OnClick(e); }
   protected override void OnPaint(PaintEventArgs e) {
    var g=e.Graphics; bool close=kind==Kind.Close && !SystemInformation.HighContrast;
    Color fill=!hot?BackColor:close?(down?Color.FromArgb(148,20,18):Color.FromArgb(196,43,28)):Motion.Mix(BackColor,ForeColor,down?0.16f:0.09f);
@@ -381,7 +383,7 @@ namespace GoodbyeTray {
 
   readonly ToolTip tips=new ToolTip { InitialDelay=300 };
   readonly SoftPanel heroCard=new SoftPanel();
-  bool sizing,stateReadPending;
+  bool sizing,stateReadPending; string pendingCommand;
   Form diagnosticsWindow;
   readonly SoftButton themeButton=new SoftButton(), languageButton=new SoftButton();
   // The language picker under the language button, built like the theme picker (see LanguagePicker).
@@ -586,7 +588,7 @@ namespace GoodbyeTray {
   // The summary line stays short ("3/3 açıldı · 13:54"); the profile, DNS and any advice sit in its tooltip.
   string quickSummary="",quickTip="",accessContextKey;
   int accessGeneration;
-  AccessContext CaptureAccessContext() { var snapshot=AccessContext.Capture(activeProfile,running); snapshot.Key+="|"+busy+"|"+transition; return snapshot; }
+  AccessContext CaptureAccessContext() { var snapshot=AccessContext.Capture(activeProfile,running); snapshot.Key+="|"+transition; return snapshot; }
   void ShowAccessSummary() {
    string text=accessExpanded?accessFull==null?"":accessFull.Summary:quickSummary;
    string tip=accessExpanded?accessFull==null?"":accessFull.SummaryTip:quickTip;
@@ -648,7 +650,7 @@ namespace GoodbyeTray {
   bool accessExpanded;
   // Opening slides the settings card shut while the access card grows into its place (and the reverse on closing),
   // over about a quarter second with an ease in and out. With Windows animations off it switches at once.
-  float accessOpen, accessFrom, accessTo; int accessStart;
+  float accessOpen, accessFrom, accessTo; int accessStart; bool accessClock;
   readonly System.Windows.Forms.Timer accessAnim=new System.Windows.Forms.Timer { Interval=10 };
   const int AccessDuration=340;
   void ToggleAccess() {
@@ -660,7 +662,7 @@ namespace GoodbyeTray {
    }
    ShowAccessSummary();
    // The clock starts on the first frame: building the detailed test the first time takes a moment and must not eat the motion.
-   accessFrom=accessOpen; accessTo=accessExpanded?1:0; accessStart=-1;
+   accessFrom=accessOpen; accessTo=accessExpanded?1:0; accessClock=false;
    if(!Motion.Enabled) { accessOpen=accessTo; FinishAccessMove(); return; }
    // While the cards move only their frames are laid out; the tiles and the site list come back when they stop.
    SetCardContent(false);
@@ -675,7 +677,7 @@ namespace GoodbyeTray {
   }
   void StepAccessMove() {
    // The first pass lays the new content out at the start position (the slow part), then the clock starts.
-   if(accessStart<0) { FitDashboard(); Update(); accessStart=Motion.Now; return; }
+   if(!accessClock) { FitDashboard(); Update(); accessStart=Motion.Now; accessClock=true; return; }
    float t=Math.Min(1,(Motion.Now-accessStart)/(float)AccessDuration);
    accessOpen=accessFrom+(accessTo-accessFrom)*Motion.EaseInOut(t); FitDashboard(); Update();
    if(t>=1) { accessAnim.Stop(); FinishAccessMove(); }
@@ -981,7 +983,10 @@ namespace GoodbyeTray {
    else if(command=="profiles") { Reveal(); profiles.Focus(); }
    else if(command=="settings") { Reveal(); engineStartup.Focus(); }
    else if(command=="exit") { if(busy) { notice.Text=L.T("İşlem sürüyor; tamamlandıktan sonra çıkabilirsin."); return; } quitting=true; Close(); }
-   else if(command=="start" || command=="stop" || command=="restart") { if(!available) { Reveal(); notice.Text=L.T("Önce kurulumu tamamla."); } else if(!busy && !transition) Execute(command,0); }
+   else if(command=="start" || command=="stop" || command=="restart") {
+    // The first read of the service is still under way (the command itself may have opened the app): it goes on after that.
+    if(!available && (stateReadPending || status.Text.Length==0)) { pendingCommand=command; return; }
+    if(!available) { Reveal(); notice.Text=L.T("Önce kurulumu tamamla."); } else if(!busy && !transition) Execute(command,0); }
   }
   internal void SetServiceState(int profile,ServiceControllerStatus state) {
    int previous=activeProfile; activeProfile=profile; available=profile>=0;
@@ -1109,12 +1114,13 @@ namespace GoodbyeTray {
   internal Form CreateAboutDialog() {
    // Laid out like the main window: a header with the logo, then rounded cards. The cards are painted by the dialog
    // itself so every control stays a direct child of it.
-   var dialog=new Form { Text=L.T("GoodbyeDPI — Hakkında"),ClientSize=new Size(540,470),Font=Font,BackColor=background,ForeColor=foreground,Icon=Program.AppIcon,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false };
+   var dialog=new Form { Text=L.T("GoodbyeDPI — Hakkında"),ClientSize=new Size(540,470),Font=Font,AutoScaleMode=AutoScaleMode.Dpi,BackColor=background,ForeColor=foreground,Icon=Program.AppIcon,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false };
    bool plain=SystemInformation.HighContrast; Color card=plain?background:surface;
    var cards=new[]{new Rectangle(20,98,500,196),new Rectangle(20,306,500,92)};
    dialog.Paint+=delegate(object sender,PaintEventArgs e) {
     e.Graphics.SmoothingMode=SmoothingMode.AntiAlias; e.Graphics.InterpolationMode=InterpolationMode.HighQualityBicubic;
-    e.Graphics.DrawImage(Program.Logo(48),24,24,48,48);
+    float f=Math.Max(1f,dialog.DeviceDpi/96f); int logo=(int)Math.Round(48*f); var logoImage=Program.Logo(logo); e.Graphics.ScaleTransform(f,f);
+    e.Graphics.DrawImage(logoImage,24,24,48,48);
     foreach(var r in cards) using(var path=SoftButton.Round(r,24)) using(var brush=new SolidBrush(card)) using(var pen=new Pen(border)) { e.Graphics.FillPath(brush,path); e.Graphics.DrawPath(pen,path); }
     using(var pen=new Pen(border)) e.Graphics.DrawLine(pen,46,192,494,192);
    };
@@ -1137,7 +1143,7 @@ namespace GoodbyeTray {
     if(dialog.IsDisposed) return;
     notesLink.Visible=true;
     statusIcon.State=updateState;
-    statusText.Text=updateState==UpdateState.Current?L.T("Güncel sürümü kullanıyorsun."):updateState==UpdateState.Available?L.T("Yeni sürüm var: ")+availableUpdate:updateState==UpdateState.Checking?"Kontrol ediliyor…":updateState==UpdateState.Failed?"Kontrol edilemedi, internetini kontrol et.":L.T("Güncellemeler henüz kontrol edilmedi.");
+    statusText.Text=updateState==UpdateState.Current?L.T("Güncel sürümü kullanıyorsun."):updateState==UpdateState.Available?L.T("Yeni sürüm var: ")+availableUpdate:updateState==UpdateState.Checking?L.T("Kontrol ediliyor…"):updateState==UpdateState.Failed?L.T("Kontrol edilemedi, internetini kontrol et."):L.T("Güncellemeler henüz kontrol edilmedi.");
     checkNow.Text=updateState==UpdateState.Available?L.T("Yeni sürümü indir"):updateState==UpdateState.Failed?L.T("Tekrar dene"):L.T("Şimdi kontrol et");
     checkNow.Enabled=updateState!=UpdateState.Checking;
    };
@@ -1150,7 +1156,7 @@ namespace GoodbyeTray {
    removeApp.LinkClicked+=delegate { dialog.Close(); Uninstall(); }; dialog.Controls.Add(removeApp);
    // Opening About in the running app checks right away if nothing is known yet.
    if(commands!=null && updateState==UpdateState.Unknown) dialog.Shown+=delegate { CheckForUpdateAsync(true); };
-   dialog.HandleCreated+=delegate { WindowsIntegration.ThemeCaption(dialog,dark,background,foreground); }; Motion.FadeIn(dialog); return dialog;
+   dialog.HandleCreated+=delegate { WindowsIntegration.ThemeCaption(dialog,dark,background,foreground); }; DialogKit.FitScreen(dialog); Motion.FadeIn(dialog); return dialog;
   }
   // The small pills in the title bar take the width of their label, the icon and the padding around them.
   static void FitPill(SoftButton pill) { pill.Width=TextRenderer.MeasureText(pill.Text,pill.Font).Width+(pill.IconOnly?0:(int)Math.Round(48*pill.DeviceDpi/96f)); }
@@ -1161,8 +1167,9 @@ namespace GoodbyeTray {
   // The console and report buttons are 46 px; the rest of their row is the gap before the footer.
   const int ActionRowHeight=52, SiteModeHeight=72, SettingsHeight=198+SiteModeHeight, ChoicesHeight=168, FooterHeight=34, HeroHeight=116;
   // The height the full layout needs, title bar included: the window opens at this size when the screen allows.
+  // Each part is rounded the same way FitDashboard rounds it, or the window ends up a pixel short of the full layout.
   // The footer counts at its fixed height: its current height follows the space left, so it cannot size the window.
-  int NaturalHeight() { return titleBar.Height+dashboard.Padding.Vertical+S(FooterHeight+HeroHeight+ChoicesHeight+SettingsHeight+72+ActionRowHeight); }
+  int NaturalHeight() { return titleBar.Height+dashboard.Padding.Vertical+S(FooterHeight)+S(ChoicesHeight)+S(72)+S(ActionRowHeight)+S(HeroHeight+SettingsHeight); }
   // The window gets its final size before it exists, so nothing is resized (and briefly left unpainted) after it
   // shows. With the caption folded into the window, only the side and bottom frames lie outside the client area.
   void SetOpeningSize() {
@@ -1241,13 +1248,14 @@ namespace GoodbyeTray {
     try {
      bool changed=startup.Checked!=snapshot.Item1 || engineStartup.Checked!=snapshot.Item2 || activeProfile!=snapshot.Item3 || running!=(snapshot.Item3>=0 && snapshot.Item4==ServiceControllerStatus.Running) || transition!=(snapshot.Item3>=0 && snapshot.Item4!=ServiceControllerStatus.Running && snapshot.Item4!=ServiceControllerStatus.Stopped);
      startup.Checked=snapshot.Item1; engineStartup.Checked=snapshot.Item2; quicBlock.Checked=QuicBlock.Wanted; sitesOnly.Checked=SiteList.Wanted; dnsServer.SelectedIndex=DnsChoice.Position; SetTrayVisible(snapshot.Item1);
-     if(changed || String.IsNullOrEmpty(status.Text) || snapshot.Item4==ServiceControllerStatus.Running) SetServiceState(snapshot.Item3,snapshot.Item4);
+     if(changed || String.IsNullOrEmpty(status.Text) || snapshot.Item4==ServiceControllerStatus.Running || toggle.State==SessionPill.Mode.Paused) SetServiceState(snapshot.Item3,snapshot.Item4);
      if(snapshot.Item5) detail.Text=L.T("Farklı bir GoodbyeDPI kurulumu bulundu.");
     } finally { refreshing=false; }
     CheckAccessOnOpen();
    } catch(Exception ex) { if(!IsDisposed && !Disposing && !busy) { SetServiceState(-1,ServiceControllerStatus.Stopped); status.Text=L.T("Durum okunamadı"); detail.Text=ex.Message; } }
-   finally { stateReadPending=false; }
-  }  void RefreshState() {
+   finally { stateReadPending=false; if(pendingCommand!=null && !IsDisposed && !Disposing) { string command=pendingCommand; pendingCommand=null; DispatchCommand(command); } }
+  }
+  void RefreshState() {
    stateRevision++;
    refreshing=true;
    try {
@@ -1335,7 +1343,7 @@ namespace GoodbyeTray {
   }
   bool resourcesDisposed;
   protected override void Dispose(bool disposing) {
-   if(disposing && !resourcesDisposed) { resourcesDisposed=true; if(diagnosticsWindow!=null) diagnosticsWindow.Dispose(); if(accessFull!=null) accessFull.Dispose(); accessAnim.Dispose(); SystemEvents.UserPreferenceChanged-=ThemeChanged; timer.Dispose(); themeMenu.Dispose(); pauseMenu.Dispose(); if(commands!=null) commands.Dispose(); if(reveal!=null) reveal.Dispose(); if(tray!=null) { tray.Visible=false; tray.ContextMenuStrip.Dispose(); tray.Dispose(); } }
+   if(disposing && !resourcesDisposed) { resourcesDisposed=true; if(diagnosticsWindow!=null) diagnosticsWindow.Dispose(); if(accessFull!=null) accessFull.Dispose(); accessAnim.Dispose(); SystemEvents.UserPreferenceChanged-=ThemeChanged; timer.Dispose(); themeMenu.Dispose(); languageMenu.Dispose(); pauseMenu.Dispose(); if(commands!=null) commands.Dispose(); if(reveal!=null) reveal.Dispose(); if(tray!=null) { tray.Visible=false; tray.ContextMenuStrip.Dispose(); tray.Dispose(); } }
    base.Dispose(disposing);
   }
  }

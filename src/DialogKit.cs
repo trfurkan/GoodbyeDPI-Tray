@@ -13,6 +13,16 @@ namespace GoodbyeTray {
    if(form!=null && !form.IsDisposed) return form.BackColor.GetBrightness()<0.5f;
    return AppPalette.Use(AppPalette.SavedTheme());
   }
+  // Windows are laid out at 100 %. On a larger screen scale the text is already larger, so the window and everything
+  // in it grow with it here, once, when the window is built; moving to another screen is Windows Forms' own work.
+  // A window that would not fit the screen is cut to it.
+  internal static void FitScreen(Form form) {
+   float f=form.DeviceDpi/96f; if(f<=1.01f) return;
+   form.Scale(new SizeF(f,f));
+   var area=Screen.PrimaryScreen.WorkingArea; if(form.FormBorderStyle!=FormBorderStyle.Sizable) return;
+   form.MinimumSize=new Size(Math.Min(form.MinimumSize.Width,area.Width),Math.Min(form.MinimumSize.Height,area.Height));
+   form.Size=new Size(Math.Min(form.Width,area.Width),Math.Min(form.Height,area.Height));
+  }
   // The heading of a secondary window: the same weight and size as the main window's status line, not a poster title.
   internal static Label Title(string text) { return new Label { Text=text,Dock=DockStyle.Fill,Font=Fonts.Get(Fonts.Ui,15,FontStyle.Bold),AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,UseMnemonic=false }; }
   // A scrolling flow of chips without Windows' grey scroll bar: the flow is a little wider than its frame, so the bar
@@ -72,21 +82,23 @@ namespace GoodbyeTray {
    tone=icon==MessageBoxIcon.Error?AppPalette.Danger:icon==MessageBoxIcon.Warning?Color.FromArgb(217,119,6):accent;
    BackColor=background; ForeColor=ink; Font=new Font(Fonts.Ui,10); AutoScaleMode=AutoScaleMode.Dpi; Icon=Program.AppIcon;
    Text=String.IsNullOrEmpty(caption)?"GoodbyeDPI":caption; FormBorderStyle=FormBorderStyle.FixedDialog; MinimizeBox=false; MaximizeBox=false; ShowInTaskbar=owner==null; StartPosition=FormStartPosition.CenterParent;
-   bool marked=icon!=MessageBoxIcon.None; int left=marked?84:28, width=500;
+   // Measured text is already at the screen's scale, so the rest of this window is laid out at it too.
+   float scale=Math.Max(1f,DeviceDpi/96f); Func<int,int> s=delegate(int px) { return (int)Math.Round(px*scale); };
+   bool marked=icon!=MessageBoxIcon.None; int left=s(marked?84:28), width=s(500);
    // The first line is the headline when the message has more than one paragraph; otherwise the caption is.
    string title=caption, body=text??"";
    int split=body.IndexOf("\n\n",StringComparison.Ordinal);
    if(split>0 && split<90 && body.IndexOf('\n')==split) { title=body.Substring(0,split).Trim(); body=body.Substring(split+2).Trim(); }
    var titleFont=Fonts.Get(Fonts.Ui,13,FontStyle.Bold);
-   int textWidth=width-left-28;
+   int textWidth=width-left-s(28);
    int titleHeight=TextRenderer.MeasureText(title,titleFont,new Size(textWidth,1000),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
    int bodyHeight=String.IsNullOrEmpty(body)?0:TextRenderer.MeasureText(body,Font,new Size(textWidth,2000),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
-   var heading=new Label { Text=title,Font=titleFont,Location=new Point(left,26),Size=new Size(textWidth,titleHeight+2),UseMnemonic=false };
-   var message=new Label { Text=body,ForeColor=muted,Location=new Point(left,26+titleHeight+8),Size=new Size(textWidth,bodyHeight+4),UseMnemonic=false };
+   var heading=new Label { Text=title,Font=titleFont,Location=new Point(left,s(26)),Size=new Size(textWidth,titleHeight+2),UseMnemonic=false };
+   var message=new Label { Text=body,ForeColor=muted,Location=new Point(left,s(26)+titleHeight+s(8)),Size=new Size(textWidth,bodyHeight+4),UseMnemonic=false };
    Controls.Add(heading); Controls.Add(message);
-   int top=Math.Max(26+titleHeight+8+bodyHeight+24,marked?96:0);
-   var footer=new Panel { Location=new Point(0,top),Size=new Size(width,72),BackColor=surface,Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top };
-   footer.Paint+=delegate(object s,PaintEventArgs e) { using(var pen=new Pen(edge)) e.Graphics.DrawLine(pen,0,0,footer.Width,0); };
+   int top=Math.Max(s(26)+titleHeight+s(8)+bodyHeight+s(24),marked?s(96):0);
+   var footer=new Panel { Location=new Point(0,top),Size=new Size(width,s(72)),BackColor=surface,Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top };
+   footer.Paint+=delegate(object sender,PaintEventArgs e) { using(var pen=new Pen(edge)) e.Graphics.DrawLine(pen,0,0,footer.Width,0); };
    Controls.Add(footer);
    string[] labels; DialogResult[] results;
    switch(buttons) {
@@ -97,24 +109,25 @@ namespace GoodbyeTray {
     default: labels=new[]{L.T("Tamam")}; results=new[]{DialogResult.OK}; break;
    }
    int primary=defaultButton==MessageBoxDefaultButton.Button2?1:defaultButton==MessageBoxDefaultButton.Button3?2:0; if(primary>=labels.Length) primary=0;
-   int x=width-20;
+   int x=width-s(20);
    for(int i=labels.Length-1;i>=0;i--) {
-    int w=Math.Max(104,TextRenderer.MeasureText(labels[i],Font).Width+40); x-=w;
+    int w=Math.Max(s(104),TextRenderer.MeasureText(labels[i],Font).Width+s(40)); x-=w;
     var result=results[i];
-    var button=new SoftButton { Text=labels[i],Location=new Point(x,16),Size=new Size(w,40),BackColor=surface,Fill=i==primary?accent:background,Ink=i==primary?accentInk:ink,Edge=i==primary?accent:edge,DialogResult=result };
+    var button=new SoftButton { Text=labels[i],Location=new Point(x,s(16)),Size=new Size(w,s(40)),BackColor=surface,Fill=i==primary?accent:background,Ink=i==primary?accentInk:ink,Edge=i==primary?accent:edge,DialogResult=result,TabIndex=i };
     button.Click+=delegate { DialogResult=result; Close(); };
     footer.Controls.Add(button); if(i==primary) AcceptButton=button;
     if(result==DialogResult.Cancel || result==DialogResult.No || labels.Length==1) CancelButton=button;
-    x-=8;
+    x-=s(8);
    }
+   ActiveControl=(Control)AcceptButton; // else the last button has the focus and takes Enter
    // An optional way forward beside the answers, e.g. opening the Services window for a conflicting tool.
    if(extra!=null && !String.IsNullOrEmpty(extraText)) {
-    var link=new LinkLabel { Text=extraText,AutoSize=false,Location=new Point(24,16),Size=new Size(Math.Max(60,x-32),40),TextAlign=ContentAlignment.MiddleLeft,LinkBehavior=LinkBehavior.HoverUnderline,BackColor=surface,UseMnemonic=false };
+    var link=new LinkLabel { Text=extraText,AutoSize=false,Location=new Point(s(24),s(16)),Size=new Size(Math.Max(s(60),x-s(32)),s(40)),TextAlign=ContentAlignment.MiddleLeft,LinkBehavior=LinkBehavior.HoverUnderline,BackColor=surface,UseMnemonic=false };
     link.LinkColor=link.ActiveLinkColor=link.VisitedLinkColor=contrast?SystemColors.HotTrack:accent;
     link.LinkClicked+=delegate { try { extra(); } catch(Exception ex) { AppInfo.Log(ex.ToString()); } };
     footer.Controls.Add(link);
    }
-   ClientSize=new Size(width,top+72);
+   ClientSize=new Size(width,top+s(72));
    HandleCreated+=delegate { WindowsIntegration.ThemeCaption(this,dark,background,ink); }; Motion.FadeIn(this);
    switch(icon) { case MessageBoxIcon.Error: System.Media.SystemSounds.Hand.Play(); break; case MessageBoxIcon.Warning: System.Media.SystemSounds.Exclamation.Play(); break; }
   }
@@ -123,7 +136,7 @@ namespace GoodbyeTray {
    base.OnPaint(e);
    if(icon==MessageBoxIcon.None) return;
    var g=e.Graphics; g.SmoothingMode=SmoothingMode.AntiAlias;
-   const float s=1f; var disc=new RectangleF(28*s,26*s,40*s,40*s);
+   float s=Math.Max(1f,DeviceDpi/96f); var disc=new RectangleF(28*s,26*s,40*s,40*s);
    using(var fill=new SolidBrush(Color.FromArgb(38,tone))) g.FillEllipse(fill,disc);
    float cx=disc.X+disc.Width/2, cy=disc.Y+disc.Height/2;
    using(var pen=new Pen(tone,2.4f*s) { StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round }) using(var dot=new SolidBrush(tone)) {

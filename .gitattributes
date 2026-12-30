@@ -8,3 +8,5 @@
 *.dll binary
 *.sys binary
 *.png binary
+linux/** text eol=lf
+linux/**/*.png binary

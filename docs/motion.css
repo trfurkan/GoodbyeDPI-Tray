@@ -47,7 +47,7 @@
 .capability summary { cursor: pointer; list-style: none; position: relative; padding-right: 25px; }
 .capability summary::-webkit-details-marker { display: none; }
 .capability summary::after { content: '+'; position: absolute; right: 0; top: 0; color: var(--muted); font-size: 23px; }
-.capability[open] summary::after { content: '−'; }
+.capability[open] summary::after { content: '−'; transform: none; }
 .capability summary strong { display: block; font-size: 16px; margin-top: 12px; }
 .capability-tag { font-size: 10px; font-weight: 800; letter-spacing: .1em; color: var(--ok); background: var(--ok-soft); padding: 5px 8px; border-radius: 5px; }
 .capability-tag.limit { color: var(--muted); background: var(--raised); }

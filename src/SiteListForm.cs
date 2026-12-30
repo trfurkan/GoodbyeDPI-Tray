@@ -62,7 +62,7 @@ namespace GoodbyeTray {
    AcceptButton=add; CancelButton=close;
    Reload();
    FormClosing+=delegate(object sender,FormClosingEventArgs e) { if(working) e.Cancel=true; };
-   HandleCreated+=delegate { WindowsIntegration.ThemeCaption(this,dark,BackColor,ForeColor); }; Motion.FadeIn(this);
+   HandleCreated+=delegate { WindowsIntegration.ThemeCaption(this,dark,BackColor,ForeColor); }; DialogKit.FitScreen(this); Motion.FadeIn(this);
   }
   void Style(SoftButton button,bool primary) { button.BackColor=background; button.Fill=primary?accent:surface; button.Ink=primary?(contrast?SystemColors.HighlightText:AppPalette.AccentInk):ink; button.Edge=primary?accent:edge; }
   // Ekle looks ready only for an address that is not in the list yet.
@@ -89,6 +89,8 @@ namespace GoodbyeTray {
    string host=SiteList.Normalize(text);
    if(host==null) { message.ForeColor=AppPalette.Danger; message.Text=L.T("Bu bir site adresi gibi görünmüyor. Örnek: site.com"); input.Focus(); return; }
    if(adding && Array.IndexOf(SiteList.All,host)>=0) { message.ForeColor=muted; message.Text=L.T("Bu site zaten listede."); return; }
+   string problem=adding?SiteList.OffGroupProblem(host):null;
+   if(problem!=null) { message.ForeColor=muted; message.Text=problem; return; }
    working=true; add.Enabled=inputField.Enabled=false; message.ForeColor=muted; message.Text=L.T("Kaydediliyor; GoodbyeDPI bir saniyeliğine yeniden başlayabilir…");
    try {
     bool applied=await Task.Run(delegate { return Edit(adding,host); });
@@ -121,7 +123,7 @@ namespace GoodbyeTray {
   }
   float F { get { return Math.Max(1f,DeviceDpi/96f); } }
   int S(float px) { return (int)Math.Round(px*F); }
-  internal string Filter { set { filter=(value??"").Trim().ToLowerInvariant(); scroll=0; Arrange(); Invalidate(); } }
+  internal string Filter { set { filter=(value??"").Trim().Replace('\u0130','I').ToLowerInvariant(); scroll=0; Arrange(); Invalidate(); } }
   internal void Load(SiteGroup[] groups,string[] off,string[] custom) {
    sections.Clear();
    foreach(var group in groups) {
@@ -135,7 +137,7 @@ namespace GoodbyeTray {
    sections.Add(mine);
    Arrange(); Invalidate();
   }
-  bool Matches(Item item) { return filter.Length==0 || item.Name.ToLowerInvariant().Contains(filter) || item.Tip.ToLowerInvariant().Contains(filter); }
+  bool Matches(Item item) { return filter.Length==0 || item.Name.ToLowerInvariant().Contains(filter) || (!item.Removable && item.Tip.ToLowerInvariant().Contains(filter)); }
   // Places headings and tags; with a search every group with a match shows open and the rest are hidden.
   void Arrange() {
    int y=0, width=Width-S(14), row=S(32), gap=S(8);
@@ -236,7 +238,8 @@ namespace GoodbyeTray {
       using(var pen=new Pen(Motion.Mix(Surface,Ink,0.13f),1f)) g.DrawPath(pen,path);
      }
      var iconBox=new Rectangle(box.X+S(10),box.Y+(box.Height-S(16))/2,S(16),S(16));
-     var image=section.On?Icon(item.Host):Cached(item.Host);
+     // A search shows matches of closed groups too; those sites are still not contacted.
+     var image=section.On && section.Open?Icon(item.Host):Cached(item.Host);
      if(image!=null) g.DrawImage(image,iconBox);
      else using(var brush=new SolidBrush(Brand(item.Name))) {
       g.FillEllipse(brush,iconBox);

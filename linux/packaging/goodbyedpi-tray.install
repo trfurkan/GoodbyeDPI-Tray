@@ -1,0 +1,5 @@
+post_install() {
+ echo "Başlat / Start: gdpi start   ·   Açılışta başlasın / Start with the computer: gdpi autostart on"
+}
+post_upgrade() { systemctl try-restart goodbyedpi-tray.service; }
+pre_remove() { systemctl disable --now goodbyedpi-tray.service; }

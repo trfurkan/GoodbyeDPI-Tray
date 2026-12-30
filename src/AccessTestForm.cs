@@ -32,9 +32,13 @@ namespace GoodbyeTray {
     using(var response=(HttpWebResponse)request.GetResponse()) return Reached(watch);
    } catch(WebException ex) {
     // Any HTTP answer, even 403, means the TLS session got through; DPI blocks never reach the server.
-    var response=ex.Response as HttpWebResponse; if(response!=null) using(response) return Reached(watch);
+    var response=ex.Response as HttpWebResponse; if(response!=null) using(response) {
+     // An answer to CONNECT comes from the proxy, which refused before the site was reached.
+     if(String.Equals(response.Method,"CONNECT",StringComparison.OrdinalIgnoreCase)) return Failed(L.T("Proxy hatası"),L.T("Proxy bağlantıyı reddetti")+" ("+(int)response.StatusCode+")");
+     return Reached(watch);
+    }
     return Failure(ex.Status);
-   } catch(Exception ex) { AppInfo.Log("Erişim testi "+domain+": "+ex); return Failed("Test Edilemedi",ex.Message); }
+   } catch(Exception ex) { AppInfo.Log("Erişim testi "+domain+": "+ex); return Failed(L.T("Test edilemedi"),ex.Message); }
   }
   static Result Reached(Stopwatch watch) { return new Result { Reached=true,Status=L.T("Erişilebilir"),Detail=watch.ElapsedMilliseconds+" ms" }; }
   internal static Result Failure(WebExceptionStatus status) {
@@ -178,7 +182,7 @@ namespace GoodbyeTray {
    bar.Visible=max>0; bar.Content=Content; bar.View=room; bar.Offset=(int)Math.Round(offset); bar.AccessibleDescription=bar.Percent+"%"; bar.Invalidate();
   }
   // The wheel works over every part of the list, and eases to its stop instead of jumping.
-  void Hook(Control control) { control.MouseWheel+=delegate(object sender,MouseEventArgs e) { target-=e.Delta/120f*80; Place(); if(Motion.Enabled) glide.Start(); else { offset=target; Place(); } }; foreach(Control child in control.Controls) Hook(child); }
+  void Hook(Control control) { control.MouseWheel+=delegate(object sender,MouseEventArgs e) { var wheel=e as HandledMouseEventArgs; if(wheel!=null) wheel.Handled=true; target-=e.Delta/120f*80; Place(); if(Motion.Enabled) glide.Start(); else { offset=target; Place(); } }; foreach(Control child in control.Controls) Hook(child); }
   internal AccessTestForm(bool darkTheme,Func<bool> running) {
    engineRunning=running; Font=new Font(Fonts.Ui,10); AutoScaleMode=AutoScaleMode.Dpi;
    var layout=outer; layout.Dock=DockStyle.Fill; layout.Padding=new Padding(16); layout.ColumnCount=1; layout.RowCount=3;
@@ -222,6 +226,7 @@ namespace GoodbyeTray {
    row.State=result.Reached?AccessRow.Phase.Reached:AccessRow.Phase.Failed; row.Status=result.Status; row.Detail=result.Detail; row.Retry.Enabled=true; row.Invalidate();
    // The first time a site opens, its own icon replaces the letter (fetched from the site itself, as in the quick check).
    if(result.Reached && row.Icon==null) { var picture=await Task.Run(delegate { return SiteIcons.Fetch(domain); }); if(!disposed && !IsDisposed && picture!=null) { row.Icon=picture; row.Invalidate(); } }
+   if(disposed || IsDisposed || revision!=generation) return; // the settings changed while the icon loaded
    if(!current.Covers(domain)) row.Detail=L.T("Liste dışında; GoodbyeDPI uygulanmadı.")+" "+row.Detail;
    tips.SetToolTip(row,row.Status+" · "+row.Detail+" · "+current.Caption);
    if(--pending==0) { spinner.Stop(); testAll.Enabled=true; Summarize(); }

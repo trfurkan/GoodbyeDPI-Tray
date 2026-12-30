@@ -19,7 +19,7 @@ namespace GoodbyeTray {
   readonly Panel dot=new Panel();
   readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
   bool reading,disposed;
-  string lastFrame; bool lastRunning;
+  string lastFrame=""; bool lastRunning;
   Color tone=Color.Gray;
   internal EngineConsoleForm(bool dark) {
    Text=L.T("GoodbyeDPI — Motor konsolu"); Icon=Program.AppIcon; Font=new Font(Fonts.Ui,10); AutoScaleMode=AutoScaleMode.Dpi;
@@ -40,7 +40,7 @@ namespace GoodbyeTray {
    terminal.Dock=DockStyle.Fill; terminal.Font=new Font("Consolas",10); terminal.TabIndex=10; terminal.FocusFrame=false; terminal.AccessibleName=L.T("GoodbyeDPI motorunun gerçek konsol çıktısı"); card.Controls.Add(terminal);
    timer.Interval=500; timer.Tick+=delegate { ReadFrame(); };
    Shown+=delegate { ReadFrame(); timer.Start(); };
-   ApplyPalette(dark); Motion.FadeIn(this);
+   ApplyPalette(dark); DialogKit.FitScreen(this); Motion.FadeIn(this);
   }
   internal void ApplyPalette(bool dark) {
    bool contrast=SystemInformation.HighContrast;
@@ -79,7 +79,7 @@ namespace GoodbyeTray {
      }
     });
     if(disposed || IsDisposed || (frame==lastFrame && serviceRunning==lastRunning)) return;
-    if(frame==null) { state.Text=L.T("Henüz çıktı yok. Motoru başlatınca burada görünecek."); SetTone(AppPalette.Muted(BackColor.GetBrightness()<0.5f)); return; }
+    if(frame==null) { lastFrame=null; lastRunning=serviceRunning; state.Text=L.T("Henüz çıktı yok. Motoru başlatınca burada görünecek."); SetTone(AppPalette.Muted(BackColor.GetBrightness()<0.5f)); return; }
     int profile; string status,output; if(!TryParse(frame,out profile,out status,out output)) return;
     lastFrame=frame; lastRunning=serviceRunning;
     if(status=="paused") output="";

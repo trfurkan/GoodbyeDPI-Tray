@@ -1,0 +1,62 @@
+# The few lines of the Windows sources that read differently on Linux. The build applies them to copies; it stops when
+# a line is no longer found, so a change on the Windows side is noticed here. "-" old, "+" new, "x ... y" cut from x up to y.
+@EngineService.cs
+x  // The child inherits a real console, so native printf output is not held in a pipe buffer.
+y  static class EngineConsole {
+- return Path.Combine(Program.InstallDir,"engine-console.log");
++ return Linux.ConsoleFile();
+- internal static bool IsRunning(int expectedProfile) {
++ internal static bool IsRunning(int expectedProfile) { return Linux.IsRunning(expectedProfile);
+- internal static DateTime? PauseUntil() {
++ internal static DateTime? PauseUntil() { return Linux.BreakEnd();
+- DateTime? pause=wasRunning?EngineConsole.PauseUntil():null;
++ service.Start(new[]{request,value}); // gdpi restarts a running engine itself and leaves a break alone
+x    if(wasRunning) StopAndWait(service);
+y    if(!applied()) throw new InvalidOperationException(L.T("Site listesi
+x  sealed class EngineService : ServiceBase {
+y $
+@AppInfo.cs
+- [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
++ 
+@AccessTestForm.cs
+- var wheel=e as HandledMouseEventArgs; if(wheel!=null) wheel.Handled=true;
++ 
+@Motion.cs
+x  // A click-through layered window that holds a picture over part of the screen.
+y  // A theme or language change as a circular reveal:
+@MainForm.cs
+- EventResetMode.AutoReset,RevealEvent)
++ EventResetMode.AutoReset)
+- Process.Start(new ProcessStartInfo(Path.Combine(Program.InstallDir,"GoodbyeDPI.Tray.exe"),"--uninstall") { UseShellExecute=true });
++ Linux.Uninstall(this);
+- menu.Items.Add(trayPause);
++ menu.Items.Add(trayPause); menu.Items.Add(Linux.PhoneItem(this));
+@DialogKit.cs
+- ActiveControl=(Control)AcceptButton; // else the last button has the focus and takes Enter
++ 
+@UpdateCheck.cs
+- return ReadRelease(reader.ReadToEnd());
++ return Linux.Release(reader.ReadToEnd());
+@ReportForm.cs
+- "- Windows: "+Environment.OSVersion.Version+(Environment.Is64BitOperatingSystem?" (64 bit)":" (32 bit)")
++ "- Linux: "+Linux.Distribution()
+@Setup.cs
+x  static class Setup {
+y  class PaletteProgressBar : ProgressBar {
+x  // A check box drawn like the rest of the app:
+y $
+@LangTr.cs
+- static readonly Dictionary
++ internal static readonly Dictionary
+@LangTable.cs
+- static readonly Dictionary
++ internal static readonly Dictionary
+@WindowsIntegration.cs
+- using System.Windows.Shell;
++ 
+x  internal static JumpList BuildJumpList(string executable) {
+y  internal static void RegisterJumpList() {
+x var list=BuildJumpList(Application.ExecutablePath);
+y  } catch(Exception ex) { ShellStatus=
+x  // Round icons for the jump list tasks:
+y  // One shared renderer keeps the menus consistent.

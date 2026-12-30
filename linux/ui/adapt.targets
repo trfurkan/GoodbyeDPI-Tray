@@ -1,0 +1,31 @@
+<Project>
+ <!-- Copies the Windows sources into obj, gives every Windows call an empty answer (or the one in Platform.cs's Native)
+      and applies adapt.txt. Nothing in ../../src is changed. -->
+ <UsingTask TaskName="Adapt" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+  <ParameterGroup><Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true"/><Changes Required="true"/><Folder Required="true"/></ParameterGroup>
+  <Task><Using Namespace="System.IO"/><Using Namespace="System.Linq"/><Using Namespace="System.Text.RegularExpressions"/><Code Type="Fragment" Language="cs"><![CDATA[
+   var answered=new[]{"SendMessage","DwmSetWindowAttribute","IsZoomed"};
+   var changes=File.ReadAllLines(Changes).Where(l=>l.Length>1 && l[0]!='#').ToList(); Directory.CreateDirectory(Folder);
+   foreach(var item in Files) {
+    string name=Path.GetFileName(item.ItemSpec), text=File.ReadAllText(item.ItemSpec).Replace("\r\n","\n"); bool mine=false;
+    text=Regex.Replace(text,@"\[(?:System\.Runtime\.InteropServices\.)?DllImport\([^\]]*\)\]\s*((?:internal |public |private )?)static extern ([\w.]+) (\w+)\(([^;]*)\);",m=>{
+     var all=m.Groups[4].Value.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(p=>p.Trim().Split(' ')).ToList(); string call=m.Groups[3].Value;
+     string body=answered.Contains(call)?"return Native."+call+"("+String.Join(",",all.Select(p=>(p.Length==3?p[0]+" ":"")+p[p.Length-1]))+");":String.Concat(all.Where(p=>p[0]=="out").Select(p=>p[2]+"=default; "))+"return default;";
+     return m.Groups[1].Value+"static "+m.Groups[2].Value+" "+call+"("+m.Groups[4].Value+") { "+body+" }"; });
+    for(int i=0;i<changes.Count;i++) {
+     if(changes[i][0]=='@') { mine=changes[i].Substring(1).Trim()==name; continue; } if(!mine) continue;
+     string a=changes[i].Substring(2), b=changes[++i].Substring(2); int at=text.IndexOf(a,StringComparison.Ordinal);
+     if(at<0) { Log.LogError("adapt.txt: not found in "+name+": "+a); continue; }
+     if(changes[i][0]=='+') text=text.Substring(0,at)+b+text.Substring(at+a.Length);
+     else { int end=b=="$"?text.TrimEnd().LastIndexOf('}'):text.IndexOf(b,at+a.Length,StringComparison.Ordinal); if(end<0) { Log.LogError("adapt.txt: not found in "+name+": "+b); continue; } text=text.Substring(0,at)+text.Substring(end); }
+    }
+    string to=Path.Combine(Folder,name); text="#line 1 \""+name+"\"\n"+text; if(!File.Exists(to) || File.ReadAllText(to)!=text) File.WriteAllText(to,text);
+   }
+   return !Log.HasLoggedErrors;
+  ]]></Code></Task>
+ </UsingTask>
+ <Target Name="AdaptSources" BeforeTargets="CoreCompile;GenerateMSBuildEditorConfigFileShouldRun">
+  <Adapt Files="@(Shared)" Changes="$(MSBuildProjectDirectory)/adapt.txt" Folder="$(MSBuildProjectDirectory)/$(IntermediateOutputPath)shared"/>
+  <ItemGroup><Compile Include="@(Shared->'$(MSBuildProjectDirectory)/$(IntermediateOutputPath)shared/%(Filename).cs')"/></ItemGroup>
+ </Target>
+</Project>

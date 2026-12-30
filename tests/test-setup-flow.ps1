@@ -43,11 +43,11 @@ $scratch=Join-Path ([IO.Path]::GetTempPath()) ('gdpi-location-'+[guid]::NewGuid(
 try {
  $busy=Join-Path $scratch 'dolu'; New-Item -ItemType Directory $busy | Out-Null; Set-Content (Join-Path $busy 'baska.txt') 'x'
  $drive=[IO.Path]::GetPathRoot($env:SystemRoot)
- foreach($bad in @('', 'goreli\yol', $drive, (Join-Path $env:SystemRoot 'GoodbyeDPI Tray'), '\\sunucu\paylasim\GoodbyeDPI Tray', '\kokten\klasor', $busy)) {
+ foreach($bad in @('', 'goreli\yol', $drive, (Join-Path $env:SystemRoot 'GoodbyeDPI Tray'), '\\sunucu\paylasim\GoodbyeDPI Tray', '\kokten\klasor', $busy, (Join-Path $scratch 'GoodbyeDPI Tray'), (Join-Path $scratch 'yeni\GoodbyeDPI Tray'))) {
   if($check.Invoke($null,[object[]]@([string]$bad)) -eq $null) { throw "Uygunsuz konum kabul edildi: '$bad'" }
  }
- foreach($good in @((Join-Path $scratch 'yeni\GoodbyeDPI Tray'), (Join-Path $env:ProgramFiles 'GoodbyeDPI Tray'))) {
+ foreach($good in @((Join-Path $drive ('GoodbyeDPI Tray '+[guid]::NewGuid().ToString('N'))), (Join-Path $env:ProgramFiles 'GoodbyeDPI Tray'))) {
   $problem=$check.Invoke($null,[object[]]@([string]$good)); if($problem -ne $null) { throw "Uygun konum reddedildi: $good ($problem)" }
  }
 } finally { Remove-Item -Recurse -Force $scratch }
-Write-Output 'PASS: Kurulum konumu kontrolu: goreli yol, surucu koku, Windows klasoru, ag yolu ve dolu klasor reddediliyor.'
+Write-Output 'PASS: Kurulum konumu kontrolu: goreli yol, surucu koku, Windows klasoru, ag yolu, dolu klasor ve ustu degistirilebilen klasor reddediliyor.'

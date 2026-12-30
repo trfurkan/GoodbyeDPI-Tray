@@ -1,6 +1,8 @@
 ﻿using System;
 using System.IO;
 using System.Reflection;
+// Without this Windows Forms ignores the DPI setting in App.config and Windows stretches the window as a blurry picture.
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
 [assembly: AssemblyTitle("GoodbyeDPI Tray")]
 [assembly: AssemblyDescription("GoodbyeDPI Windows masaüstü uygulaması")]
 [assembly: AssemblyProduct("GoodbyeDPI Tray")]

@@ -14,3 +14,10 @@
 .codex/
 .agents/
 .claude/
+/linux/build/
+/linux/ui/bin/
+/linux/ui/obj/
+/linux/ui/publish/
+/linux/packaging/src/
+/linux/packaging/pkg/
+*.pkg.tar.*

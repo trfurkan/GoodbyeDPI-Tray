@@ -1,0 +1,346 @@
+#!/bin/bash
+# GoodbyeDPI Tray for Linux - the command. Copyright 2026 Furkan (trfurkan), Apache License 2.0.
+# Settings are in /etc/goodbyedpi-tray; the systemd service asks "gdpi _prepare" for its rules and options.
+set -u
+export LC_NUMERIC=C
+LIB=${GDPI_LIB:-/usr/lib/goodbyedpi-tray}
+ETC=${GDPI_ETC:-/etc/goodbyedpi-tray}
+RUN=${GDPI_RUN:-/run/goodbyedpi-tray}
+BREAK=${GDPI_BREAK:-/run/goodbyedpi-tray-break} # when a break ends, in seconds since 1970
+UNIT=goodbyedpi-tray.service
+TABLE=goodbyedpi_tray
+QUEUE=2610
+VPN=tailscale0 # the only way other devices get in: the user's own Tailscale network
+
+# The same profiles, in the same order, as the Windows app.
+NAMES=("Arx" "Nyx" "Kitsune" "Nyx + DNS" "Kitsune + DNS" "Raijin + DNS" "Raijin")
+ENGINE=("--fragment 2 --ttl 5" "--ttl 3" "--fragment 2 --auto-ttl" "--ttl 3" "--fragment 2 --auto-ttl" "--fragment 2 --bad-checksum --bad-seq" "--fragment 2 --bad-checksum --bad-seq")
+USES_DNS=(1 0 0 1 1 1 0)
+# These answer on a port the operator does not intercept.
+DNS_NAMES=("Yandex" "AdGuard (reklamsız / no ads)" "AdGuard (filtresiz / unfiltered)" "Quad9" "OpenDNS" "CleanBrowsing")
+DNS4=("77.88.8.8:1253" "94.140.14.14:5353" "94.140.14.140:5353" "9.9.9.9:9953" "208.67.222.222:5353" "185.228.168.9:5353")
+DNS6=("[2a02:6b8::feed:0ff]:1253" "[2a10:50c0::ad1:ff]:5353" "[2a10:50c0::1:ff]:5353" "[2620:fe::fe]:9953" "[2620:119:35::35]:5353" "[2a0d:2a00:1::2]:5353")
+GROUPS_KNOWN=(chat games esim adult)
+TEST_SITES=(discord.com wattpad.com roblox.com)
+
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in tr*) TURKISH=1;; *) TURKISH=0;; esac
+t() { if ((TURKISH)); then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+say() { t "$1" "$2"; echo; }
+fail() { { t "$1" "$2"; echo; } >&2; exit 1; }
+
+# ---- settings ----
+setting() { # name, default, pattern it has to match
+ local line value=
+ [[ -r $ETC/settings ]] && while IFS= read -r line; do [[ $line == "$1="* ]] && value=${line#*=}; done < "$ETC/settings"
+ if [[ $value =~ ^($3)$ ]]; then echo "$value"; else echo "$2"; fi
+}
+profile() { setting profile 0 '[0-6]'; }
+dns() { setting dns 2 '[0-5]'; }
+only_sites() { [[ $(setting sites blocked 'blocked|all') == blocked ]]; }
+block_quic() { [[ $(setting quic block 'block|allow') == block ]]; }
+shared() { [[ $(setting share off 'on|off') == on ]]; }
+store() { # file, content on stdin: replaced in one step, so it is never half written
+ local tmp
+ install -d -m755 "$ETC" && tmp=$(mktemp "$ETC/.new.XXXXXX") && cat > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$ETC/$1"
+}
+save() { { [[ -r $ETC/settings ]] && grep -v "^$1=" "$ETC/settings"; echo "$1=$2"; } | store settings || fail "Ayar kaydedilemedi." "The setting could not be saved."; }
+lines() { [[ -r $1 ]] && grep -v '^\s*\(#\|$\)' "$1"; return 0; }
+normalize() { # what people paste ("https://www.site.com/page") to a bare host name
+ local LC_ALL=C host # under a Turkish locale [a-z] leaves out "i"
+ host=${1,,}
+ [[ $host =~ ^[a-z][a-z0-9+.-]*:// ]] && host=${host#*://}
+ host=${host%%[/?#:]*}; host=${host#www.}; host=${host%.}
+ ((${#host} >= 4 && ${#host} <= 100)) && [[ $host =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,59})$ ]] && echo "$host"
+}
+hosts() { # the hosts to work on: ready groups that are on, and the user's own
+ local group host off
+ off=" $(lines "$ETC/groups-off" | tr '\n' ' ') "
+ lines "$LIB/sites.conf" | while read -r group host; do [[ $off == *" $group "* ]] || echo "$host"; done
+ lines "$ETC/sites" | while read -r host; do normalize "$host"; done
+}
+
+# ---- what the service runs ----
+rules() {
+ local p d; p=$(profile); d=$(dns)
+ echo "table inet $TABLE"        # makes sure there is one to delete, so loading this twice works
+ echo "delete table inet $TABLE"
+ echo "table inet $TABLE {"
+ cat <<RULES
+ # 0x10000000: sent by the engine. 0x20000000: the engine is done with this connection.
+ chain out {
+  type filter hook output priority mangle; policy accept;
+  meta mark & 0x10000000 != 0 accept
+  ct mark & 0x20000000 != 0 accept
+  oifname "lo" accept
+  ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } accept
+  ip6 daddr { fc00::/7, fe80::/10 } accept
+  tcp dport { 80, 443 } tcp flags & (syn | rst) == 0 queue flags bypass to $QUEUE
+ }
+ chain done {
+  type filter hook output priority -149; policy accept;
+  meta mark & 0x20000000 != 0 ct mark set ct mark or 0x20000000 meta mark set meta mark and 0xdfffffff
+ }
+ chain answer {
+  type filter hook input priority mangle; policy accept;
+  iifname "lo" accept
+  tcp sport { 80, 443 } tcp flags & (syn | ack) == (syn | ack) queue flags bypass to $QUEUE
+ }
+RULES
+ if ((USES_DNS[p])); then cat <<RULES
+ chain dns {
+  type nat hook output priority -100; policy accept;
+  oifname "lo" accept
+  ip daddr { 127.0.0.0/8, 100.100.100.100 } accept
+  meta nfproto ipv4 udp dport 53 dnat ip to ${DNS4[d]}
+  meta nfproto ipv6 udp dport 53 dnat ip6 to ${DNS6[d]}
+ }
+RULES
+ fi
+ if block_quic; then cat <<RULES
+ # The engine works on TCP only; browsers fall back to it at once when QUIC is refused.
+ chain quic {
+  type filter hook output priority filter; policy accept;
+  oifname "lo" accept
+  udp dport 443 reject
+ }
+RULES
+ fi
+ if shared; then share_rules "$p" "$d"; fi
+ echo "}"
+}
+share_rules() { # the same for what comes from the user's Tailscale devices and goes on to the internet
+ cat <<RULES
+ chain share {
+  type filter hook forward priority mangle; policy accept;
+  oifname "$VPN" tcp sport { 80, 443 } tcp flags & (syn | ack) == (syn | ack) queue flags bypass to $QUEUE
+  iifname != "$VPN" accept
+  ct mark & 0x20000000 != 0 accept
+  ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } accept
+  ip6 daddr { fc00::/7, fe80::/10 } accept
+  tcp dport { 80, 443 } tcp flags & (syn | rst) == 0 queue flags bypass to $QUEUE
+ }
+ chain share_done {
+  type filter hook forward priority -149; policy accept;
+  iifname "$VPN" meta mark & 0x20000000 != 0 ct mark set ct mark or 0x20000000 meta mark set meta mark and 0xdfffffff
+ }
+RULES
+ if ((USES_DNS[$1])); then cat <<RULES
+ chain share_dns {
+  type nat hook prerouting priority -100; policy accept;
+  iifname != "$VPN" accept
+  ip daddr { 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 } accept
+  ip6 daddr { fc00::/7, fe80::/10 } accept
+  meta nfproto ipv4 udp dport 53 dnat ip to ${DNS4[$2]}
+  meta nfproto ipv6 udp dport 53 dnat ip6 to ${DNS6[$2]}
+ }
+RULES
+ fi
+ if block_quic; then cat <<RULES
+ chain share_quic {
+  type filter hook forward priority filter; policy accept;
+  iifname "$VPN" oifname != "$VPN" udp dport 443 reject
+ }
+RULES
+ fi
+}
+prepare() {
+ local options; options="--queue $QUEUE ${ENGINE[$(profile)]}"
+ install -d -m755 "$RUN" || exit 1
+ only_sites && options+=" --sites $RUN/sites"
+ hosts | sort -u > "$RUN/sites" && echo "ENGINE_OPTIONS=$options" > "$RUN/options" || exit 1
+ modprobe -aq nfnetlink_queue nft_queue nft_ct nft_nat 2>/dev/null
+ rules | nft -f - || exit 1
+ flush_dns
+}
+cleanup() { nft delete table inet $TABLE 2>/dev/null; rm -rf "$RUN"; flush_dns; }
+flush_dns() { command -v resolvectl >/dev/null && timeout 5 resolvectl flush-caches 2>/dev/null; return 0; }
+
+# ---- commands ----
+need_root() {
+ ((EUID == 0)) && return
+ local self; self=$(readlink -f "$0")
+ if command -v sudo >/dev/null && [[ -t 0 ]]; then exec sudo -- env "LANG=${LC_ALL:-${LC_MESSAGES:-${LANG:-C}}}" "$self" "$@"; fi
+ if command -v pkexec >/dev/null; then exec pkexec "$self" "$@"; fi
+ fail "Bunun için yönetici izni gerekiyor: sudo gdpi $*" "This needs administrator rights: sudo gdpi $*"
+}
+running() { systemctl is-active -q "$UNIT"; }
+service() { # start, stop or restart; systemd's limit on quick restarts is for crashes, not for changing settings
+ systemctl reset-failed "$UNIT" 2>/dev/null
+ systemctl "$1" "$UNIT"
+}
+break_end() { local end; [[ -r $BREAK ]] && read -r end < "$BREAK" && [[ $end =~ ^[0-9]{1,12}$ ]] && echo "$end"; }
+end_break() { rm -f "$BREAK"; systemctl stop goodbyedpi-tray-break.timer 2>/dev/null; return 0; }
+pause() { # minutes: the engine stops, and a timer starts it again
+ running || break_end >/dev/null || fail "Mola vermek için önce motoru başlat." "Start the engine first to take a break."
+ end_break
+ echo $(($(date +%s) + $1 * 60)) > "$BREAK" && chmod 644 "$BREAK" \
+  && systemd-run -q --unit=goodbyedpi-tray-break --on-active="${1}min" --timer-property=AccuracySec=1s /usr/bin/gdpi _resume && service stop \
+  || { end_break; fail "Mola başlayamadı." "The break could not start."; }
+}
+resume() { [[ -e $BREAK ]] || return 0; rm -f "$BREAK"; service start; }
+apply() { # a running engine takes a new setting by starting again
+ running || return 0
+ service restart || fail "Motor yeniden başlatılamadı. Ayrıntı: gdpi log" "The engine could not restart. See: gdpi log"
+}
+reach() { curl -4 --noproxy '*' -so /dev/null --connect-timeout 5 --max-time 8 "https://$1/" 2>/dev/null; }
+on_off() { [[ $1 == on || $1 == off ]] || fail "on ya da off yaz." "Say on or off."; }
+
+status() {
+ local p d; p=$(profile); d=$(dns)
+ if running; then say "Durum       : çalışıyor" "State       : running"; elif d=$(break_end); then say "Durum       : molada, $(date -d "@$d" +%H:%M:%S) saatinde döner" "State       : on a break until $(date -d "@$d" +%H:%M:%S)"; else say "Durum       : durduruldu" "State       : stopped"; fi
+ d=$(dns)
+ say "Profil      : $p ${NAMES[p]}" "Profile     : $p ${NAMES[p]}"
+ if ((USES_DNS[p])); then echo "DNS         : $d ${DNS_NAMES[d]}"; else say "DNS         : sistem ayarı" "DNS         : the system's"; fi
+ if only_sites; then say "Çalışma     : engelli siteler ($(hosts | sort -u | wc -l) adres)" "Works on    : blocked sites ($(hosts | sort -u | wc -l) addresses)"; else say "Çalışma     : tüm siteler" "Works on    : every site"; fi
+ if block_quic; then say "QUIC        : engelli" "QUIC        : blocked"; else say "QUIC        : serbest" "QUIC        : allowed"; fi
+ if systemctl is-enabled -q "$UNIT" 2>/dev/null; then say "Açılışta    : başlar" "At startup  : starts"; else say "Açılışta    : başlamaz" "At startup  : does not start"; fi
+ if shared; then say "Telefon     : Tailscale cihazların da yararlanır" "Phone       : your Tailscale devices use it too"; fi
+}
+choose() { # setting, wanted, number of choices, names...
+ local key=$1 value=$2 count=$3; shift 3
+ local names=("$@") i
+ if [[ -z $value ]]; then
+  local now; now=$($key)
+  for ((i = 0; i < count; i++)); do if ((i == now)); then echo "* $i ${names[i]}"; else echo "  $i ${names[i]}"; fi; done
+  return
+ fi
+ [[ $value =~ ^[0-9]$ ]] && ((value < count)) || fail "0 ile $((count - 1)) arasında bir sayı yaz." "Give a number from 0 to $((count - 1))."
+ save "$key" "$value"
+ if [[ $key == profile && -e $BREAK ]]; then end_break; service start; else apply; fi # a new profile ends the break, as on Windows
+ echo "$value ${names[value]}"
+}
+sites() {
+ local host group
+ case ${1:-} in
+ "" ) if only_sites; then say "Engelli siteler" "Blocked sites"; else say "Tüm siteler" "Every site"; fi; hosts | sort -u;;
+ blocked|all) save sites "$1"; apply; sites_mode;;
+ add|remove)
+  host=$(normalize "${2:-}") || fail "Bu bir site adresi gibi görünmüyor. Örnek: site.com" "This does not look like a site address. Example: site.com"
+  if [[ $1 == add ]]; then
+   hosts | grep -qxF "$host" && { say "Bu site zaten listede." "This site is already in the list."; return; }
+   (($(lines "$ETC/sites" | wc -l) < 50)) || fail "En fazla 50 site ekleyebilirsin." "You can add 50 sites at most."
+   { lines "$ETC/sites"; echo "$host"; } | store sites
+  else
+   lines "$ETC/sites" | grep -qxF "$host" || fail "Bu site senin eklediklerin arasında yok." "This is not one of the sites you added."
+   { lines "$ETC/sites" | grep -vxF "$host"; :; } | store sites
+  fi || fail "Liste kaydedilemedi." "The list could not be saved."
+  apply; echo "$host";;
+ group)
+  [[ ${2:-} =~ ^[a-z]+$ && " ${GROUPS_KNOWN[*]} " == *" $2 "* ]] || fail "Gruplar: ${GROUPS_KNOWN[*]}" "Groups: ${GROUPS_KNOWN[*]}"
+  on_off "${3:-}"; group=$2
+  { lines "$ETC/groups-off" | grep -vxF "$group"; [[ $3 == off ]] && echo "$group"; :; } | store groups-off || fail "Liste kaydedilemedi." "The list could not be saved."
+  apply; echo "$group $3";;
+ *) usage; exit 2;;
+ esac
+}
+sites_mode() { if only_sites; then say "Yalnızca engelli sitelerde çalışır." "Works on blocked sites only."; else say "Tüm sitelerde çalışır." "Works on every site."; fi; }
+check() {
+ local site good=0
+ for site in "${TEST_SITES[@]}"; do
+  if reach "$site"; then good=$((good + 1)); say "  $site açılıyor" "  $site opens"; else say "  $site açılmıyor" "  $site does not open"; fi
+ done
+ ((good == ${#TEST_SITES[@]}))
+}
+find_profile() {
+ local before was=0 best=-1 most=0 p round site score
+ before=$(profile); { running || break_end >/dev/null; } && was=1; end_break
+ undo() { save profile "$before"; if ((was)); then service restart; else service stop; fi; }
+ trap 'undo; exit 130' INT TERM
+ for p in 0 4 5 3 2 6 1; do
+  save profile "$p"; score=0
+  if service restart; then
+   sleep 0.5
+   for round in 1 2; do for site in "${TEST_SITES[@]}"; do reach "$site" && score=$((score + 1)); done; done
+  fi
+  echo "  $p ${NAMES[p]}: $score/$((2 * ${#TEST_SITES[@]}))"
+  if ((score > most)); then most=$score; best=$p; fi
+  ((score == 2 * ${#TEST_SITES[@]})) && break
+ done
+ trap - INT TERM
+ if ((best < 0)); then undo; fail "Siteleri açan bir profil bulunamadı; önceki ayar geri geldi." "No profile opened the sites; your setting is back."; fi
+ save profile "$best"; service restart
+ say "Seçilen profil: $best ${NAMES[best]}" "Chosen profile: $best ${NAMES[best]}"
+}
+phone() {
+ if [[ $1 == off ]]; then say "Telefon kapalı; yalnızca bu bilgisayarda çalışır." "Off for phones; it works on this computer only."; return; fi
+ if ((TURKISH)); then cat <<'TEXT'
+Motor artık Tailscale cihazların için de çalışır. Kalan adımlar:
+  1. Bu bilgisayarda: sudo tailscale set --advertise-exit-node
+  2. https://login.tailscale.com/admin/machines sayfasında bu bilgisayar > Edit exit node > Use as exit node
+  3. Telefonda Tailscale > Exit node > bu bilgisayar
+Modemde port açma; gerekmez.
+TEXT
+ else cat <<'TEXT'
+The engine now works for your Tailscale devices too. What is left:
+  1. On this computer: sudo tailscale set --advertise-exit-node
+  2. At https://login.tailscale.com/admin/machines: this computer > Edit exit node > Use as exit node
+  3. On the phone: Tailscale > Exit node > this computer
+Do not open a port on your modem; there is no need to.
+TEXT
+ fi
+}
+usage() {
+ if ((TURKISH)); then cat <<'TEXT'
+GoodbyeDPI Tray (Linux)
+
+  gdpi                          durumu gösterir
+  gdpi start | stop | restart   motoru başlatır, durdurur, yeniden başlatır
+  gdpi pause 5 | 15             5 ya da 15 dakika mola verir, sonra kendisi devam eder
+  gdpi find                     bağlantına uyan profili bulur
+  gdpi test                     engelli siteler açılıyor mu, bakar
+  gdpi profile [0-6]            profilleri gösterir ya da seçer
+  gdpi dns [0-5]                DNS sunucularını gösterir ya da seçer
+  gdpi sites                    site listesini gösterir
+  gdpi sites blocked | all      yalnızca engelli sitelerde ya da tüm sitelerde çalışır
+  gdpi sites add | remove SİTE  listene site ekler, eklediğini siler
+  gdpi sites group GRUP on|off  hazır grubu açar, kapatır (chat games esim adult)
+  gdpi quic on | off            QUIC engelini açar, kapatır
+  gdpi autostart on | off       bilgisayar açılınca başlasın mı
+  gdpi phone on | off           Tailscale'deki telefonun da bu bilgisayar üzerinden yararlansın
+  gdpi log                      motorun kayıtlarını gösterir
+TEXT
+ else cat <<'TEXT'
+GoodbyeDPI Tray (Linux)
+
+  gdpi                          shows the state
+  gdpi start | stop | restart   starts, stops, restarts the engine
+  gdpi pause 5 | 15             takes a break of 5 or 15 minutes, then goes on by itself
+  gdpi find                     finds the profile that suits your connection
+  gdpi test                     checks whether blocked sites open
+  gdpi profile [0-6]            shows or chooses a profile
+  gdpi dns [0-5]                shows or chooses a DNS server
+  gdpi sites                    shows the site list
+  gdpi sites blocked | all      works on blocked sites only, or on every site
+  gdpi sites add | remove SITE  adds a site to your list, removes one you added
+  gdpi sites group GROUP on|off turns a ready group on or off (chat games esim adult)
+  gdpi quic on | off            turns the QUIC block on or off
+  gdpi autostart on | off       start with the computer
+  gdpi phone on | off           lets your phone on Tailscale go through this computer too
+  gdpi log                      shows the engine's log
+TEXT
+ fi
+}
+
+# When sourced by the tests, only the functions are wanted.
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
+case ${1:-status} in
+ status) status;;
+ start|stop|restart) need_root "$@"; end_break
+  service "$1" || fail "İşlem yapılamadı. Ayrıntı: gdpi log" "That did not work. See: gdpi log"
+  status;;
+ pause) [[ ${2:-} == 5 || ${2:-} == 15 ]] || fail "5 ya da 15 yaz." "Say 5 or 15."; need_root "$@"; pause "$2"; status;;
+ find) need_root "$@"; find_profile;;
+ test) check;;
+ profile) [[ -n ${2:-} ]] && need_root "$@"; choose profile "${2:-}" 7 "${NAMES[@]}";;
+ dns) [[ -n ${2:-} ]] && need_root "$@"; choose dns "${2:-}" 6 "${DNS_NAMES[@]}";;
+ sites) [[ -n ${2:-} ]] && need_root "$@"; shift; sites "$@";;
+ quic) on_off "${2:-}"; need_root "$@"; if [[ $2 == on ]]; then save quic block; else save quic allow; fi; apply; status;;
+ autostart) on_off "${2:-}"; need_root "$@"; if [[ $2 == on ]]; then systemctl enable "$UNIT"; else systemctl disable "$UNIT"; fi;;
+ phone) on_off "${2:-}"; need_root "$@"; save share "$2"; apply; phone "$2";;
+ log) exec journalctl -u "$UNIT" -n 50 --no-pager;;
+ _prepare) prepare;;
+ _cleanup) cleanup;;
+ _resume) resume;;
+ help|-h|--help) usage;;
+ *) usage >&2; exit 2;;
+esac

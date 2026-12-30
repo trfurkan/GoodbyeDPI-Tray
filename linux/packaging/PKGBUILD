@@ -1,0 +1,18 @@
+# Maintainer: Furkan (trfurkan)
+# Builds the package from this checkout: cd linux/packaging && makepkg -si
+pkgname=goodbyedpi-tray
+pkgver=1.26.12.10
+pkgrel=2
+pkgdesc="Opens blocked sites without a VPN: a tray app, a packet engine and the gdpi command"
+arch=('x86_64' 'aarch64')
+url="https://github.com/trfurkan/GoodbyeDPI-Tray"
+license=('Apache-2.0')
+depends=('glibc' 'bash' 'nftables' 'systemd' 'curl' 'polkit' 'icu' 'fontconfig' 'libx11' 'libice' 'libsm' 'libxext' 'libxrandr' 'libxi' 'libxcursor' 'hicolor-icon-theme')
+optdepends=('libnotify: notifications' 'noto-fonts: the font the window is drawn for')
+[[ -e ../ui/publish/goodbyedpi-tray ]] || makedepends=('dotnet-sdk>=10')
+options=('!strip' '!debug') # stripping breaks the app's single file
+install=goodbyedpi-tray.install
+
+build() { make -C "$startdir/.." BUILD="$srcdir/build" "$srcdir/build/goodbyedpi-engine" ui; }
+check() { make -C "$startdir/.." BUILD="$srcdir/build" test; }
+package() { make -C "$startdir/.." BUILD="$srcdir/build" DESTDIR="$pkgdir" install; }

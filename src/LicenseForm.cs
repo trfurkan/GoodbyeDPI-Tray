@@ -41,7 +41,7 @@ namespace GoodbyeTray {
   readonly List<string> paths=new List<string>();
   public LicenseForm(string folder,bool dark,Color background,Color surface,Color foreground,Color secondary,Color border) {
    Text=L.T("GoodbyeDPI — Lisanslar"); ClientSize=new Size(900,560); MinimumSize=new Size(600,360); StartPosition=FormStartPosition.CenterParent;
-   Font=new Font(Fonts.Ui,10); Icon=Program.AppIcon; BackColor=background; ForeColor=foreground; MaximizeBox=true; MinimizeBox=false; ShowInTaskbar=false;
+   Font=new Font(Fonts.Ui,10); AutoScaleMode=AutoScaleMode.Dpi; Icon=Program.AppIcon; BackColor=background; ForeColor=foreground; MaximizeBox=true; MinimizeBox=false; ShowInTaskbar=false;
    var layout=new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Padding=new Padding(14),BackColor=background };
    layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,230)); layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    list.Dock=DockStyle.Fill; list.Margin=new Padding(0,0,12,0); list.BackColor=background; list.ForeColor=foreground; list.SelectedColor=surface; list.EdgeColor=border;
@@ -57,7 +57,7 @@ namespace GoodbyeTray {
    list.SelectedIndexChanged+=delegate { ShowSelected(); };
    if(paths.Count>0) list.SelectedIndex=0;
    else { list.Visible=false; layout.ColumnStyles[0].Width=0; text.Font=Font; text.Text=L.T("Lisans dosyaları bulunamadı.\n\nUygulamayı kurucuyla kurduğunda burada görünür. Lisansları GitHub'daki THIRD_PARTY_NOTICES.md dosyasında da okuyabilirsin."); }
-   HandleCreated+=delegate { WindowsIntegration.ThemeCaption(this,dark,background,foreground); }; Motion.FadeIn(this);
+   HandleCreated+=delegate { WindowsIntegration.ThemeCaption(this,dark,background,foreground); }; DialogKit.FitScreen(this); Motion.FadeIn(this);
   }
   void ShowSelected() {
    int i=list.SelectedIndex; if(i<0) return;
