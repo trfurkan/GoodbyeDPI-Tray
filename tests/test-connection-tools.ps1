@@ -45,11 +45,11 @@ namespace GoodbyeTray {
   internal static bool Uses(int p) { return p<Program.ProfileCount; }
   internal static string EngineArgs(int p,string args) { return args+(Wanted && Uses(p)?"#sites":""); }
   internal const int MaxCustom=50; internal static string[] Custom=new string[0]; internal static string[] All { get { return Custom; } }
-  internal static string Normalize(string s) { return s; } internal static void Add(string s) {} internal static void Remove(string s) {} internal static bool IsOn(string id) { return true; }
+  internal static string Normalize(string s) { return s; } internal static void Add(string s) {} internal static void Remove(string s) {} internal static bool IsOn(string id) { return true; } internal static string OffGroupProblem(string s) { return null; }
  }
  static class EngineRequest {
   internal const int ProfileBase=128, AutoOn=150, AutoOff=151, QuicOn=152, QuicOff=153, DnsBase=170, SitesOn=157, SitesOff=158, Pause5=160, Pause15=161;
-  internal const string SetStart="start",SetProfile="profile",SetQuic="quic",SetDns="dns",SetSites="sites",AddSite="add-site",RemoveSite="remove-site",GroupOn="group-on",GroupOff="group-off";
+  internal const string SetStart="start",SetProfile="profile",SetQuic="quic",SetDns="dns",SetSites="sites",AddSite="add-site",RemoveSite="remove-site",GroupOn="group-on",GroupOff="group-off",Break="break";
   internal static void Apply(string name,string value) { if(name==SetProfile) Program.Selected=Int32.Parse(value); if(name==SetDns) DnsChoice.Selected=Int32.Parse(value); if(name==SetSites) SiteList.Wanted=value=="on"; }
  }
  static class EngineConsole {
@@ -163,6 +163,19 @@ namespace GoodbyeTray {
     call("OnStop",null); starts=NativeConsoleSession.Starts;
     call("Tick",null);
     Check(NativeConsoleSession.Starts==starts && EngineConsole.Last.StartsWith("stopped|"),"manual stop cancels automatic resume");
+   }
+   // A site change during a break restarts the service with the time that is left; a break that is over just starts the engine.
+   using(var engine=new EngineService(0)) {
+    int starts=NativeConsoleSession.Starts; var end=DateTime.UtcNow.AddMinutes(3);
+    type.GetMethod("OnStart",flags).Invoke(engine,new object[]{new[]{EngineRequest.Break,end.Ticks.ToString()}});
+    Check((DateTime?)type.GetField("pauseUntil",flags).GetValue(engine)==end && NativeConsoleSession.Starts==starts && EngineConsole.Last.StartsWith("paused|"),"break carried over a restart");
+    type.GetMethod("OnStop",flags).Invoke(engine,null);
+   }
+   using(var engine=new EngineService(0)) {
+    int starts=NativeConsoleSession.Starts;
+    type.GetMethod("OnStart",flags).Invoke(engine,new object[]{new[]{EngineRequest.Break,DateTime.UtcNow.AddSeconds(-1).Ticks.ToString()}});
+    Check(NativeConsoleSession.Starts==starts+1 && EngineConsole.Last.StartsWith("running|"),"finished break starts the engine");
+    type.GetMethod("OnStop",flags).Invoke(engine,null);
    }
   }
  }
