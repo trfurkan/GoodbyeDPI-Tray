@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="blog.css?v=2">
 <script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"BlogPosting","headline":"Windows Defender ve SmartScreen uyarıları","datePublished":"2026-12-06","inLanguage":"tr","author":{"@type":"Person","name":"trfurkan","url":"https://github.com/trfurkan"},"mainEntityOfPage":"https://trfurkan.github.io/GoodbyeDPI-Tray/blog/windows-defender-uyarisi.html"}
+{"@context":"https://schema.org","@type":"BlogPosting","headline":"Windows Defender ve SmartScreen uyarıları","datePublished":"2026-12-06","dateModified":"2026-12-15","inLanguage":"tr","author":{"@type":"Person","name":"trfurkan","url":"https://github.com/trfurkan"},"mainEntityOfPage":"https://trfurkan.github.io/GoodbyeDPI-Tray/blog/windows-defender-uyarisi.html"}
 </script>
 </head>
 <body>
@@ -47,7 +47,7 @@
  <main>
   <article class="article">
    <a class="back" href="./">← Tüm yazılar</a>
-   <div class="post-meta"><span class="post-tag">Rehber</span><time datetime="2026-12-06">6 Aralık 2026</time><span>5 dk okuma</span></div>
+   <div class="post-meta"><span class="post-tag">Rehber</span><time datetime="2026-12-06">6 Aralık 2026</time><span>6 dk okuma</span></div>
    <h1>Windows Defender ve SmartScreen uyarıları</h1>
    <p class="summary">GoodbyeDPI Tray’i indirirken ya da kurarken Windows bir uyarı gösterebilir. Bu yazıda uyarının neden çıktığını, dosyanın gerçek olduğunu nasıl anlayacağını ve nasıl güvenle devam edeceğini anlatıyoruz.</p>
    <img class="cover" src="img/windows-defender-uyarisi.svg" alt="" width="1200" height="630">
@@ -55,17 +55,30 @@
    <h2>Hangi uyarılarla karşılaşabilirsin?</h2>
    <h3>1. “Windows kişisel bilgisayarınızı korudu” (SmartScreen)</h3>
    <p>Kurucuyu açtığında mavi bir pencere çıkıp çalıştırmayı durdurabilir. SmartScreen, az indirilmiş ya da Windows’un henüz tanımadığı yayıncılardan gelen dosyalarda bu uyarıyı gösterir. Bu, dosyada virüs bulunduğu anlamına gelmez; Windows yalnızca “bu dosyayı yeterince tanımıyorum” der.</p>
-   <h3>2. Defender ya da başka bir antivirüsün uyarısı</h3>
-   <p>GoodbyeDPI, bağlantı paketlerini yönlendirmek için <strong>WinDivert</strong> adlı açık kaynak bir ağ sürücüsü kullanır. Paketlere müdahale edebildiği için bazı güvenlik programları WinDivert’i ya da GoodbyeDPI’ı “HackTool” veya “RiskTool” gibi adlarla işaretleyebilir. Bu sınıf genellikle “istenmeyen olabilecek araç” anlamına gelir: zararlı yazılım değil, kötüye de kullanılabilecek bir araç demektir. Aynı sürücüyü birçok meşru ağ ve güvenlik aracı da kullanır.</p>
-   <div class="callout"><strong>Önemli:</strong> Bir uyarının yanlış alarm olması, her uyarının yanlış alarm olduğu anlamına gelmez. Devam etmeden önce aşağıdaki kontrolleri yap.</div>
+   <h3>2. “Trojan:Win32/Wacatac” uyarısı (Defender)</h3>
+   <p>Defender, indirdiğin kurucuyu <code>Trojan:Win32/Wacatac.B!ml</code> gibi bir adla karantinaya alabilir. Bunu kendi bilgisayarımızda 1.10.0 ve 1.11.1 kurucularında biz de gördük. Adın sonundaki <code>!ml</code>, kararın makine öğrenmesiyle verildiğini gösterir: Defender dosyayı bilinen bir virüsle eşleştirmemiş, özelliklerine bakıp şüpheli bulmuştur.</p>
+   <p>Kurucunun şüpheli görünmesinin muhtemel nedenleri şunlar: yayıncı sertifikasıyla imzalı değil, her yeni sürüm Windows için tanınmayan bir dosya ve içinden bir program ile ağ sürücüsü çıkarıyor.</p>
+   <h3>3. “HackTool” ya da “RiskTool” uyarısı (diğer antivirüsler)</h3>
+   <p>GoodbyeDPI, paketleri yakalamak için <strong>WinDivert</strong> adlı açık kaynak bir ağ sürücüsü kullanır. Bazı güvenlik programları bu sürücüyü “HackTool” veya “RiskTool” gibi adlarla işaretleyebilir. Bu adlar genellikle kötüye de kullanılabilecek araçlar için kullanılır.</p>
+   <div class="callout"><strong>Önemli:</strong> Bir uyarının yanlış alarm olması, her uyarının yanlış alarm olduğu anlamına gelmez. <code>Wacatac</code> adı gerçek zararlı yazılımlar için de kullanılır. Devam etmeden önce aşağıdaki kontrolleri yap; biri bile tutmuyorsa dosyayı sil.</div>
 
    <h2>Dosyanın gerçek olduğunu nasıl anlarsın?</h2>
    <ol>
     <li><strong>Yalnızca resmi kaynaktan indir.</strong> Kurucuyu sadece <a href="https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest">GitHub’daki sürümler sayfasından</a> ya da bu siteden indir. Başka sitelerden, forumlardan veya mesajlaşma gruplarından gelen kopyaları kullanma.</li>
-    <li><strong>Dosya adına bak.</strong> Resmi kurucunun adı <code>GoodbyeDPI-Installer-</code> ile başlar ve sürüm numarasıyla devam eder.</li>
+    <li><strong>Dosya adına bak.</strong> Resmi kurucunun adı <code>GoodbyeDPI-Installer-</code> ile başlar ve sürüm numarasıyla devam eder. Ad tek başına yeterli değildir, çünkü herkes bir dosyaya bu adı verebilir.</li>
+    <li><strong>Dosyanın özetini karşılaştır.</strong> En güvenilir kontrol bu; nasıl yapılacağı hemen aşağıda.</li>
     <li><strong>Kaynak kod açık.</strong> Uygulamanın bütün kodu ve sürüm geçmişi GitHub’da herkesin incelemesine açık.</li>
     <li><strong>Güncellemeler imzalı.</strong> Her sürümle birlikte bir imza dosyası (<code>.sig</code>) yayımlanıyor. Uygulama kendini güncellerken bu imzayı kontrol ediyor; imzası tutmayan bir dosyayı kurmuyor.</li>
    </ol>
+
+   <h3>Dosyanın özetini (SHA-256) karşılaştırmak</h3>
+   <p>Her dosyanın kendine özgü bir özeti vardır. Dosyada tek bir harf değişse özet de değişir.</p>
+   <ol>
+    <li>Başlat menüsünden <strong>PowerShell</strong>’i aç.</li>
+    <li><code>Get-FileHash</code> yaz, bir boşluk bırak, indirdiğin kurucuyu pencereye sürükle ve Enter’a bas.</li>
+    <li>Çıkan <strong>Hash</strong> değerini, <a href="https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest">GitHub’daki sürüm sayfasında</a> dosyanın yanında yazan <code>sha256:</code> değeriyle karşılaştır. Büyük ya da küçük harf fark etmez.</li>
+   </ol>
+   <p>Değerler aynıysa dosya bizim yayımladığımız dosyadır. Farklıysa açma ve sil.</p>
 
    <h2>SmartScreen uyarısında nasıl devam edilir?</h2>
    <ol>
@@ -76,13 +89,16 @@
    <p>Tarayıcın da (Chrome, Edge) dosyayı “yaygın olarak indirilmeyen” diye işaretleyebilir. İndirme listesinden dosyayı “Sakla” ya da “Koru” seçeneğiyle tutabilirsin.</p>
 
    <h2>Defender GoodbyeDPI’ı karantinaya aldıysa</h2>
-   <p>Kurulumdan sonra GoodbyeDPI başlamıyor ve “Motor dosyaları eksik” gibi bir uyarı çıkıyorsa, Defender motor dosyasını karantinaya almış olabilir.</p>
-   <h3>Dosyayı geri yüklemek</h3>
+   <h3>İndirdiğin kurucu karantinadaysa</h3>
    <ol>
-    <li><strong>Windows Güvenliği</strong>’ni aç ve <strong>Virüs ve tehdit koruması</strong>’na gir.</li>
-    <li><strong>Koruma geçmişi</strong>’ni aç ve GoodbyeDPI ya da WinDivert ile ilgili kaydı bul.</li>
-    <li>Kaydın ayrıntısında dosya yolunun <code>C:\Program Files\GoodbyeDPI Tray</code> altında olduğunu kontrol et, ardından <strong>Eylemler → Geri yükle</strong> ya da <strong>Cihazda izin ver</strong>’i seç.</li>
+    <li>Önce uygulamanın ya da sitenin gösterdiği en yeni sürümü indirmeyi dene. Uyarı eski bir sürüme ait olabilir.</li>
+    <li>Uyarı yine çıkıyorsa <strong>Windows Güvenliği → Virüs ve tehdit koruması → Koruma geçmişi</strong>’ni aç ve kaydı bul.</li>
+    <li>Dosya yolunun senin indirdiğin kurucuyu gösterdiğini kontrol et. Dosyayı resmi sayfadan indirdiğinden eminsen <strong>Eylemler → Geri yükle</strong>’yi seç.</li>
+    <li>Dosyayı açmadan önce özetini yukarıdaki gibi karşılaştır. Tutmuyorsa sil.</li>
    </ol>
+   <p>Emin değilsen geri yükleme. Yanlış alarmın düzelmesini beklemek her zaman daha güvenli.</p>
+   <h3>Kurulu uygulamanın dosyası karantinadaysa</h3>
+   <p>Kurulumdan sonra GoodbyeDPI başlamıyorsa Defender motor dosyasını karantinaya almış olabilir. <strong>Koruma geçmişi</strong>’nde kaydın yolunun <code>C:\Program Files\GoodbyeDPI Tray</code> altında olduğunu kontrol et, ardından <strong>Eylemler → Geri yükle</strong>’yi seç.</p>
    <h3>Tekrar olmasını önlemek</h3>
    <p>Defender her güncellemede aynı dosyayı yeniden karantinaya alıyorsa, yalnızca uygulamanın klasörünü dışarıda bırakabilirsin:</p>
    <ol>
@@ -93,13 +109,13 @@
    <div class="callout"><strong>Defender’ı tamamen kapatma.</strong> Gerçek zamanlı korumayı kapatmak bütün bilgisayarı korumasız bırakır. Sadece uygulamanın kendi klasörünü dışarıda bırakmak yeterli.</div>
 
    <h2>Yanlış alarmı bildir</h2>
-   <p>Dosyanın resmi kaynaktan geldiğinden eminsen, Microsoft’a yanlış alarm olarak bildirebilirsin. Microsoft’un <a href="https://www.microsoft.com/en-us/wdsi/filesubmission">dosya gönderme sayfasından</a> dosyayı “yanlış pozitif” olarak gönderirsen inceleniyor; ne kadar çok kişi bildirirse uyarının kalkması o kadar hızlanır.</p>
+   <p>Dosyanın resmi kaynaktan geldiğinden eminsen, Microsoft’a yanlış alarm olarak bildirebilirsin. Microsoft’un <a href="https://www.microsoft.com/en-us/wdsi/filesubmission">dosya gönderme sayfasından</a> dosyayı “yanlış pozitif” olarak gönderebilirsin. Uyarıda yazan adı da ekle. Sonuç Microsoft’un incelemesine bağlıdır.</p>
 
    <h2>Kısaca</h2>
    <ul>
     <li>SmartScreen uyarısı, dosyanın az tanındığını gösterir; virüs bulunduğunu göstermez.</li>
-    <li>Antivirüs uyarıları çoğunlukla, paketlere müdahale eden WinDivert sürücüsünden kaynaklanır.</li>
-    <li>Kurucuyu yalnızca resmi kaynaktan indir ve dosya adını kontrol et.</li>
+    <li><code>Wacatac…!ml</code>, Defender’ın makine öğrenmesiyle verdiği bir tahmindir. Yanlış alarm olabilir, ama kontrol etmeden geçme.</li>
+    <li>Kurucuyu yalnızca resmi kaynaktan indir ve SHA-256 özetini karşılaştır.</li>
     <li>Gerekirse Defender’da yalnızca uygulamanın klasörünü dışarıda bırak; korumayı tamamen kapatma.</li>
    </ul>
 
