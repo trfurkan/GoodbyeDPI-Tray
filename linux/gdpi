@@ -10,7 +10,6 @@ BREAK=${GDPI_BREAK:-/run/goodbyedpi-tray-break} # when a break ends, in seconds 
 UNIT=goodbyedpi-tray.service
 TABLE=goodbyedpi_tray
 QUEUE=2610
-VPN=tailscale0 # the only way other devices get in: the user's own Tailscale network
 
 # The same profiles, in the same order, as the Windows app.
 NAMES=("Arx" "Nyx" "Kitsune" "Nyx + DNS" "Kitsune + DNS" "Raijin + DNS" "Raijin")
@@ -38,7 +37,6 @@ profile() { setting profile 0 '[0-6]'; }
 dns() { setting dns 2 '[0-5]'; }
 only_sites() { [[ $(setting sites blocked 'blocked|all') == blocked ]]; }
 block_quic() { [[ $(setting quic block 'block|allow') == block ]]; }
-shared() { [[ $(setting share off 'on|off') == on ]]; }
 store() { # file, content on stdin: replaced in one step, so it is never half written
  local tmp
  install -d -m755 "$ETC" && tmp=$(mktemp "$ETC/.new.XXXXXX") && cat > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$ETC/$1"
@@ -105,43 +103,7 @@ RULES
  }
 RULES
  fi
- if shared; then share_rules "$p" "$d"; fi
  echo "}"
-}
-share_rules() { # the same for what comes from the user's Tailscale devices and goes on to the internet
- cat <<RULES
- chain share {
-  type filter hook forward priority mangle; policy accept;
-  oifname "$VPN" tcp sport { 80, 443 } tcp flags & (syn | ack) == (syn | ack) queue flags bypass to $QUEUE
-  iifname != "$VPN" accept
-  ct mark & 0x20000000 != 0 accept
-  ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } accept
-  ip6 daddr { fc00::/7, fe80::/10 } accept
-  tcp dport { 80, 443 } tcp flags & (syn | rst) == 0 queue flags bypass to $QUEUE
- }
- chain share_done {
-  type filter hook forward priority -149; policy accept;
-  iifname "$VPN" meta mark & 0x20000000 != 0 ct mark set ct mark or 0x20000000 meta mark set meta mark and 0xdfffffff
- }
-RULES
- if ((USES_DNS[$1])); then cat <<RULES
- chain share_dns {
-  type nat hook prerouting priority -100; policy accept;
-  iifname != "$VPN" accept
-  ip daddr { 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 } accept
-  ip6 daddr { fc00::/7, fe80::/10 } accept
-  meta nfproto ipv4 udp dport 53 dnat ip to ${DNS4[$2]}
-  meta nfproto ipv6 udp dport 53 dnat ip6 to ${DNS6[$2]}
- }
-RULES
- fi
- if block_quic; then cat <<RULES
- chain share_quic {
-  type filter hook forward priority filter; policy accept;
-  iifname "$VPN" oifname != "$VPN" udp dport 443 reject
- }
-RULES
- fi
 }
 prepare() {
  local options; options="--queue $QUEUE ${ENGINE[$(profile)]}"
@@ -194,7 +156,6 @@ status() {
  if only_sites; then say "Çalışma     : engelli siteler ($(hosts | sort -u | wc -l) adres)" "Works on    : blocked sites ($(hosts | sort -u | wc -l) addresses)"; else say "Çalışma     : tüm siteler" "Works on    : every site"; fi
  if block_quic; then say "QUIC        : engelli" "QUIC        : blocked"; else say "QUIC        : serbest" "QUIC        : allowed"; fi
  if systemctl is-enabled -q "$UNIT" 2>/dev/null; then say "Açılışta    : başlar" "At startup  : starts"; else say "Açılışta    : başlamaz" "At startup  : does not start"; fi
- if shared; then say "Telefon     : Tailscale cihazların da yararlanır" "Phone       : your Tailscale devices use it too"; fi
 }
 choose() { # setting, wanted, number of choices, names...
  local key=$1 value=$2 count=$3; shift 3
@@ -261,24 +222,6 @@ find_profile() {
  save profile "$best"; service restart
  say "Seçilen profil: $best ${NAMES[best]}" "Chosen profile: $best ${NAMES[best]}"
 }
-phone() {
- if [[ $1 == off ]]; then say "Telefon kapalı; yalnızca bu bilgisayarda çalışır." "Off for phones; it works on this computer only."; return; fi
- if ((TURKISH)); then cat <<'TEXT'
-Motor artık Tailscale cihazların için de çalışır. Kalan adımlar:
-  1. Bu bilgisayarda: sudo tailscale set --advertise-exit-node
-  2. https://login.tailscale.com/admin/machines sayfasında bu bilgisayar > Edit exit node > Use as exit node
-  3. Telefonda Tailscale > Exit node > bu bilgisayar
-Modemde port açma; gerekmez.
-TEXT
- else cat <<'TEXT'
-The engine now works for your Tailscale devices too. What is left:
-  1. On this computer: sudo tailscale set --advertise-exit-node
-  2. At https://login.tailscale.com/admin/machines: this computer > Edit exit node > Use as exit node
-  3. On the phone: Tailscale > Exit node > this computer
-Do not open a port on your modem; there is no need to.
-TEXT
- fi
-}
 usage() {
  if ((TURKISH)); then cat <<'TEXT'
 GoodbyeDPI Tray (Linux)
@@ -296,7 +239,6 @@ GoodbyeDPI Tray (Linux)
   gdpi sites group GRUP on|off  hazır grubu açar, kapatır (chat games esim adult)
   gdpi quic on | off            QUIC engelini açar, kapatır
   gdpi autostart on | off       bilgisayar açılınca başlasın mı
-  gdpi phone on | off           Tailscale'deki telefonun da bu bilgisayar üzerinden yararlansın
   gdpi log                      motorun kayıtlarını gösterir
 TEXT
  else cat <<'TEXT'
@@ -315,7 +257,6 @@ GoodbyeDPI Tray (Linux)
   gdpi sites group GROUP on|off turns a ready group on or off (chat games esim adult)
   gdpi quic on | off            turns the QUIC block on or off
   gdpi autostart on | off       start with the computer
-  gdpi phone on | off           lets your phone on Tailscale go through this computer too
   gdpi log                      shows the engine's log
 TEXT
  fi
@@ -336,7 +277,6 @@ case ${1:-status} in
  sites) [[ -n ${2:-} ]] && need_root "$@"; shift; sites "$@";;
  quic) on_off "${2:-}"; need_root "$@"; if [[ $2 == on ]]; then save quic block; else save quic allow; fi; apply; status;;
  autostart) on_off "${2:-}"; need_root "$@"; if [[ $2 == on ]]; then systemctl enable "$UNIT"; else systemctl disable "$UNIT"; fi;;
- phone) on_off "${2:-}"; need_root "$@"; save share "$2"; apply; phone "$2";;
  log) exec journalctl -u "$UNIT" -n 50 --no-pager;;
  _prepare) prepare;;
  _cleanup) cleanup;;

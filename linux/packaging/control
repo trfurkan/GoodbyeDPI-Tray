@@ -1,6 +1,6 @@
 #!/bin/bash
 # What the window may ask for without a password (see the polkit policy): the same things an installed Windows app lets
-# its user do. Anything else, such as opening the engine to other devices, goes through gdpi itself and asks.
+# its user do. Anything else goes through gdpi itself and asks.
 PATH=/usr/bin
 case "$#:$*" in
  1:start|1:stop|2:pause\ 5|2:pause\ 15|2:profile\ [0-6]|2:dns\ [0-5]|2:sites\ blocked|2:sites\ all) ;;

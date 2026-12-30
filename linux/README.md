@@ -4,6 +4,14 @@ Windows uygulamasının aynısı: aynı pencere, tepsi simgesi ve ayarlar; altı
 
 ## Arch Linux'ta kurulum
 
+Hazır paketi (`goodbyedpi-tray-<sürüm>-x86_64.pkg.tar.zst`) indir, indirdiğin klasörde kur:
+
+```bash
+sudo pacman -U goodbyedpi-tray-*-x86_64.pkg.tar.zst
+```
+
+Kendin derlemek istersen:
+
 ```bash
 cd linux/packaging
 makepkg -si
@@ -11,7 +19,7 @@ makepkg -si
 
 Sonra menüden **GoodbyeDPI Tray**'i aç. Pencere, oturumu açık kullanıcıdan parola istemeden motoru yönetir.
 
-Gerekenleri `makepkg` kurar; derlemek için `base-devel` ve `dotnet-sdk`. Kaldırmak için: `sudo pacman -R goodbyedpi-tray`.
+Gerekenleri `pacman` kurar; kendin derlemek için `base-devel` ve `dotnet-sdk`. Kaldırmak için: `sudo pacman -R goodbyedpi-tray`.
 
 ## Komutlar
 
@@ -24,7 +32,6 @@ Gerekenleri `makepkg` kurar; derlemek için `base-devel` ve `dotnet-sdk`. Kaldı
 | `gdpi sites blocked` / `all` | Yalnızca engelli siteler ya da tüm siteler |
 | `gdpi sites add site.com` | Listeye site ekler |
 | `gdpi autostart on` | Bilgisayar açılınca başlar |
-| `gdpi phone on` | Telefonun da Tailscale üzerinden yararlanır |
 | `gdpi help` | Bütün komutlar |
 
 Profiller, DNS sunucuları ve site listesi Windows uygulamasıyla aynıdır.
@@ -35,13 +42,13 @@ nftables, 80 ve 443'e giden bağlantıların ilk paketlerini motora verir. Motor
 
 Motor, kalıcı bir hesap kullanmadan yalnızca ağ yetkileriyle çalışır ve site adlarını kaydetmez.
 
-## Telefonunda da kullanmak
-
-Tepsi menüsündeki **Telefonunda da kullan** ya da `gdpi phone on`, motoru yalnızca senin Tailscale cihazların için de açar. Ardından bu bilgisayarda `sudo tailscale set --advertise-exit-node` çalıştır, [Tailscale yönetim sayfasında](https://login.tailscale.com/admin/machines) bu bilgisayar için **Edit exit node > Use as exit node** seç, telefonda **Exit node** olarak bu bilgisayarı seç. Modemde port açma.
-
 ## Pencere
 
 `ui/`, Windows kaynaklarını (`src/`) olduğu gibi derler. `Drawing.cs`, `Controls.cs`, `Panels.cs` ve `Window.cs` Windows Forms'un kullanılan kısmını Avalonia üzerinde sağlar; `Platform.cs` hizmet, ayar ve bildirimlerin Linux karşılığıdır. Linux'ta farklı olan birkaç satır `adapt.txt` içindedir; Windows tarafında o satırlar değişirse derleme durur.
+
+## Hazır paketi üretmek
+
+`python3 linux/packaging/make-package.py`, paketi `dist/` içine koyar. Arch gerekmez: gcc, make ve Python 3.14 yeter; pencere önceden derlenmiş olmalıdır (`make -C linux ui`).
 
 ## Test
 

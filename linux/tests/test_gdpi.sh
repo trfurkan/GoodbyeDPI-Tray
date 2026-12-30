@@ -35,7 +35,7 @@ if [[ -r ../src/EngineService.cs ]]; then
  same "same list as Windows" "$(lines sites.conf | cut -d' ' -f2 | sort)" "$windows"
 fi
 if ((EUID == 0)) && command -v nft >/dev/null; then
- for share in off on; do save share $share; for p in 0 1 2 3 4 5 6; do for d in 0 1 2 3 4 5; do save profile $p; save dns $d; rules | nft -c -f - || { echo "FAIL rules $p $d"; bad=1; }; done; done; done
+ for p in 0 1 2 3 4 5 6; do for d in 0 1 2 3 4 5; do save profile $p; save dns $d; rules | nft -c -f - || { echo "FAIL rules $p $d"; bad=1; }; done; done
 else echo "(rules not checked: needs root and nft)"; fi
 ((bad)) || echo "PASS: gdpi"
 exit $bad

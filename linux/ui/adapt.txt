@@ -29,8 +29,6 @@ y  // A theme or language change as a circular reveal:
 + EventResetMode.AutoReset)
 - Process.Start(new ProcessStartInfo(Path.Combine(Program.InstallDir,"GoodbyeDPI.Tray.exe"),"--uninstall") { UseShellExecute=true });
 + Linux.Uninstall(this);
-- menu.Items.Add(trayPause);
-+ menu.Items.Add(trayPause); menu.Items.Add(Linux.PhoneItem(this));
 @DialogKit.cs
 - ActiveControl=(Control)AcceptButton; // else the last button has the focus and takes Enter
 + 

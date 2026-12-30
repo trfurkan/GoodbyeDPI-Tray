@@ -20,7 +20,7 @@ using SkiaSharp;
 
 namespace GoodbyeTray {
  static class Linux {
-  internal const string Unit="goodbyedpi-tray.service", PhoneHelp="https://github.com/trfurkan/GoodbyeDPI-Tray/blob/main/linux/README.md";
+  internal const string Unit="goodbyedpi-tray.service";
   internal static string Etc=Environment.GetEnvironmentVariable("GDPI_ETC") ?? "/etc/goodbyedpi-tray", BreakFile=Environment.GetEnvironmentVariable("GDPI_BREAK") ?? "/run/goodbyedpi-tray-break";
   internal static string Config=>Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is string x && x.StartsWith('/')?x:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".config"),"goodbyedpi-tray");
   internal static string Runtime { get { string dir=Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"); return String.IsNullOrEmpty(dir)?Path.GetTempPath():dir; } }
@@ -31,10 +31,10 @@ namespace GoodbyeTray {
    try { using var p=Process.Start(start); p.StandardInput.Close(); var error=p.StandardError.ReadToEndAsync(); string output=p.StandardOutput.ReadToEnd(); p.WaitForExit(); return (p.ExitCode,output,error.Result); }
    catch(System.ComponentModel.Win32Exception ex) { return (127,"",ex.Message); }
   }
-  // Changes go through one small command that polkit lets the signed-in user run without a password, as the installer does
-  // on Windows; opening the engine to other devices is not among them and asks for one.
+  // Changes go through one small command that polkit lets the signed-in user run without a password, as the installer
+  // does on Windows.
   internal static void Control(params string[] arguments) {
-   bool open=arguments[0]=="phone"; var all=new List<string> { open?"/usr/bin/gdpi":"/usr/lib/goodbyedpi-tray/control" }; all.AddRange(arguments);
+   var all=new List<string> { "/usr/lib/goodbyedpi-tray/control" }; all.AddRange(arguments);
    var r=Run("pkexec",all.ToArray()); lock(stateLock) stateAt=0; lock(consoleLock) consoleAt=0;
    if(r.Code==126) throw new System.ComponentModel.Win32Exception(1223);
    if(r.Code!=0) { string why=(r.Error.Trim().Length>0?r.Error:r.Output).Trim(); throw new InvalidOperationException(why.Length>0?why:L.T("İşlem tamamlanamadı")); }
@@ -62,7 +62,6 @@ namespace GoodbyeTray {
   internal static string Setting(string name,string other) { try { string value=File.ReadLines(Path.Combine(Etc,"settings")).LastOrDefault(l=>l.StartsWith(name+"=")); return value==null?other:value[(name.Length+1)..].Trim(); } catch(IOException) { return other; } catch(UnauthorizedAccessException) { return other; } }
   internal static string[] Lines(string file) { try { return File.ReadAllLines(Path.Combine(Etc,file)).Select(l=>l.Trim()).Where(l=>l.Length>0 && l[0]!='#').ToArray(); } catch(IOException) { return Array.Empty<string>(); } catch(UnauthorizedAccessException) { return Array.Empty<string>(); } }
   internal static int Profile() { return Int32.TryParse(Setting("profile","0"),out int p) && p>=0 && p<Program.ProfileCount?p:0; }
-  internal static bool Phone=>Setting("share","off")=="on";
   // ---- the console: the engine's lines from the journal, in the form the console window reads ----
   static readonly object consoleLock=new(); static long consoleAt;
   internal static string ConsoleFile() {
@@ -93,19 +92,6 @@ namespace GoodbyeTray {
   internal static void Uninstall(Form owner) { AppMessage.Show(owner,L.T("Uygulamayı paket yöneticin kaldırır. Terminalde şunu çalıştır:")+"\n\nsudo pacman -Rns goodbyedpi-tray",L.T("Uygulamayı kaldır"),MessageBoxButtons.OK,MessageBoxIcon.Information); }
   // Releases without a Linux package are of no use here, so they are not announced.
   internal static string Release(string json) { string version=UpdateCheck.ReadRelease(json); return json.Contains("goodbyedpi-tray-",StringComparison.Ordinal) && json.Contains(".pkg.tar.",StringComparison.Ordinal)?version:null; }
-  // ---- the phone (gdpi phone): the one thing the Windows app does not have ----
-  internal static ToolStripMenuItem PhoneItem(MainForm form) {
-   var item=new ToolStripMenuItem(L.T("Telefonunda da kullan…"),null,delegate { AskPhone(form); }); return item;
-  }
-  static async void AskPhone(MainForm form) {
-   bool on=Phone; form.DispatchCommand("show");
-   string text=on?L.T("Motor şu anda Tailscale cihazların için de çalışıyor. Kapatılsın mı?"):L.T("Telefonun, Tailscale üzerinden bu bilgisayarı kullanarak engelli siteleri açabilir. Modemde port açman gerekmez; yalnızca senin Tailscale cihazların bağlanabilir.\n\nAçılsın mı? Yönetici parolan sorulacak.");
-   if(AppMessage.Show(form,text,L.T("Telefonunda da kullan"),MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
-   try {
-    await Task.Run(()=>Control("phone",on?"off":"on"));
-    AppMessage.Show(form,on?L.T("Kapatıldı. Motor yalnızca bu bilgisayarda çalışıyor."):L.T("Açıldı. Kalan adımlar:\n\n1. Terminalde: sudo tailscale set --advertise-exit-node\n2. login.tailscale.com/admin/machines sayfasında bu bilgisayar > Edit exit node > Use as exit node\n3. Telefonda Tailscale > Exit node > bu bilgisayar"),L.T("Telefonunda da kullan"),MessageBoxButtons.OK,MessageBoxIcon.Information);
-   } catch(System.ComponentModel.Win32Exception) { } catch(Exception ex) { AppInfo.Log(ex.ToString()); AppMessage.Show(form,ex.Message,L.T("İşlem tamamlanamadı"),MessageBoxButtons.OK,MessageBoxIcon.Warning); }
-  }
   internal static string AboutEngine=>L.T("Motor: GoodbyeDPI yöntemlerini kullanan kendi Linux motorumuz");
  }
 
@@ -268,11 +254,6 @@ namespace GoodbyeTray {
    Say("İsteği böler, sahte paketleri bozuk gönderir. Diğerleri işe yaramazsa dene.","İsteği böler, sahte paketleri bozuk gönderir. Diğerleri işe yaramazsa dene.","Splits the request and sends broken fake packets. Try it if the others don't work.","Делит запрос и шлёт повреждённые ложные пакеты. Попробуй, если другие не помогают.");
    Say("Uygulamayı paket yöneticin kaldırır. Terminalde şunu çalıştır:","Uygulamayı paket yöneticin kaldırır. Terminalde şunu çalıştır:","Your package manager removes the app. Run this in a terminal:","Приложение удаляет менеджер пакетов. Выполни в терминале:");
    Say("Aç","Aç","Open","Открыть");
-   Say("Telefonunda da kullan…","Telefonunda da kullan…","Use on your phone too…","Использовать и на телефоне…"); Say("Telefonunda da kullan","Telefonunda da kullan","Use on your phone too","Использовать и на телефоне");
-   Say("Motor şu anda Tailscale cihazların için de çalışıyor. Kapatılsın mı?","Motor şu anda Tailscale cihazların için de çalışıyor. Kapatılsın mı?","The engine works for your Tailscale devices too right now. Turn it off?","Сейчас движок работает и для твоих устройств Tailscale. Выключить?");
-   Say("Telefonun, Tailscale üzerinden bu bilgisayarı kullanarak engelli siteleri açabilir. Modemde port açman gerekmez; yalnızca senin Tailscale cihazların bağlanabilir.\n\nAçılsın mı? Yönetici parolan sorulacak.","Telefonun, Tailscale üzerinden bu bilgisayarı kullanarak engelli siteleri açabilir. Modemde port açman gerekmez; yalnızca senin Tailscale cihazların bağlanabilir.\n\nAçılsın mı? Yönetici parolan sorulacak.","Your phone can open blocked sites through this computer over Tailscale. No port has to be opened on your modem; only your own Tailscale devices can connect.\n\nTurn it on? You will be asked for your administrator password.","Телефон может открывать заблокированные сайты через этот компьютер по Tailscale. Открывать порт на модеме не нужно; подключиться могут только твои устройства Tailscale.\n\nВключить? Потребуется пароль администратора.");
-   Say("Kapatıldı. Motor yalnızca bu bilgisayarda çalışıyor.","Kapatıldı. Motor yalnızca bu bilgisayarda çalışıyor.","Off. The engine works on this computer only.","Выключено. Движок работает только на этом компьютере.");
-   Say("Açıldı. Kalan adımlar:\n\n1. Terminalde: sudo tailscale set --advertise-exit-node\n2. login.tailscale.com/admin/machines sayfasında bu bilgisayar > Edit exit node > Use as exit node\n3. Telefonda Tailscale > Exit node > bu bilgisayar","Açıldı. Kalan adımlar:\n\n1. Terminalde: sudo tailscale set --advertise-exit-node\n2. login.tailscale.com/admin/machines sayfasında bu bilgisayar > Edit exit node > Use as exit node\n3. Telefonda Tailscale > Exit node > bu bilgisayar","On. What is left:\n\n1. In a terminal: sudo tailscale set --advertise-exit-node\n2. At login.tailscale.com/admin/machines: this computer > Edit exit node > Use as exit node\n3. On the phone: Tailscale > Exit node > this computer","Включено. Осталось:\n\n1. В терминале: sudo tailscale set --advertise-exit-node\n2. На login.tailscale.com/admin/machines: этот компьютер > Edit exit node > Use as exit node\n3. На телефоне: Tailscale > Exit node > этот компьютер");
   }
   static string Cut(string text) { int at=text.IndexOf(". ",StringComparison.Ordinal); return at<0?text:text[..(at+1)]; }
  }
