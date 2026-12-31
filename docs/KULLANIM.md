@@ -8,7 +8,7 @@ Bu rehber standart GoodbyeDPI sürümünün kurulumunu, bağlantı ayarlarını 
 
 **Gereksinimler:** Windows 10 veya 11, .NET Framework 4.8.
 
-1. [Releases](https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest) sayfasından `GoodbyeDPI-Installer-<sürüm>.exe` dosyasını indir.
+1. [Releases](https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest) sayfasından `GoodbyeDPI-Installer-<sürüm>.exe` dosyasını indir. Windows’un 32 bitse `GoodbyeDPI-32bit-Installer-<sürüm>.exe` da olur.
 2. Kurucuyu aç, kurulum notunu oku ve onay kutusunu işaretle.
 3. **Kur** düğmesine bas ve Windows’un yönetici izni isteğini onayla. Mevcut kurulumda düğme **Güncelle** olarak görünebilir.
 4. Uygulamayı aç, **Arx · önerilen** profilini seç ve **Başlat** düğmesine bas.

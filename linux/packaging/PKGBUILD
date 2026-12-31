@@ -1,7 +1,7 @@
 # Maintainer: Furkan (trfurkan)
 # Builds the package from this checkout: cd linux/packaging && makepkg -si
 pkgname=goodbyedpi-tray
-pkgver=1.26.12.30
+pkgver=1.26.12.31
 pkgrel=1
 pkgdesc="Opens blocked sites without a VPN: a tray app, a packet engine and the gdpi command"
 arch=('x86_64' 'aarch64')

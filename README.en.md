@@ -22,7 +22,7 @@ GoodbyeDPI Tray brings the [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI) 
 
 **Requirements:** Windows 10 or 11 (x86/x64), .NET Framework 4.8.
 
-1. Download `GoodbyeDPI-Installer-<version>.exe` from the [latest release](https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest).
+1. Download `GoodbyeDPI-Installer-<version>.exe` from the [latest release](https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest). On 32-bit Windows you can also use `GoodbyeDPI-32bit-Installer-<version>.exe`.
 2. Open the installer, read the installation notice and click **Install**. Approve the Windows administrator permission prompt.
 3. Open the app and start with the recommended **Arx** profile.
 4. Run the **Access test**. If it cannot connect, use **Find a suitable profile** to compare alternatives.
@@ -82,6 +82,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
 | --- | --- |
 | `build\app\GoodbyeDPI.Tray.exe` | Interface, service and uninstaller |
 | `dist\GoodbyeDPI-Installer.exe` | Installer |
+| `dist\GoodbyeDPI-32bit-Installer.exe` | Installer for 32-bit Windows only |
 
 After building, run the basic verification:
 

@@ -22,7 +22,7 @@ GoodbyeDPI Tray, [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI) motorunu v
 
 **Gereksinimler:** Windows 10 veya 11 (x86/x64), .NET Framework 4.8.
 
-1. [Son sürümden](https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest) `GoodbyeDPI-Installer-<sürüm>.exe` dosyasını indir.
+1. [Son sürümden](https://github.com/trfurkan/GoodbyeDPI-Tray/releases/latest) `GoodbyeDPI-Installer-<sürüm>.exe` dosyasını indir. Windows’un 32 bitse `GoodbyeDPI-32bit-Installer-<sürüm>.exe` da olur.
 2. Kurucuyu aç, kurulum notunu oku ve **Kur** düğmesine bas. Windows’un yönetici izni isteğini onayla.
 3. Uygulamayı açıp önerilen **Arx** profiliyle başlat.
 4. **Erişim testi** ile bağlantını kontrol et. Sonuç alamazsan **Uygun profil bul** ile diğer seçenekleri karşılaştır.
@@ -84,6 +84,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
 | --- | --- |
 | `build\app\GoodbyeDPI.Tray.exe` | Arayüz, hizmet ve kaldırıcı |
 | `dist\GoodbyeDPI-Installer.exe` | Kurulum dosyası |
+| `dist\GoodbyeDPI-32bit-Installer.exe` | Yalnızca 32 bit Windows için kurulum dosyası |
 
 Derlemenin ardından temel doğrulama:
 
